@@ -1,0 +1,479 @@
+import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny'
+import { ReplaySession } from './replay-session.ts'
+import { describePlayer, toHighlightInput } from './replay-events.ts'
+import {
+  findHighlightCandidates,
+  pickMatchMvp,
+  pickPlayerHighlights,
+  type HighlightClip,
+  type HighlightInput
+} from './highlight-picker.ts'
+import { ReelAssets, viewModelMap, type GameFileSource } from './assets.ts'
+import { mapWadNames, parseMap } from './world.ts'
+import { SKY_SIDES, buildSky, skyImagePaths } from './sky.ts'
+import { loadKillIcons, type KillIcons } from './kill-icons.ts'
+import { collectAudioCues, mixAudioCues, parseSentences } from './reel-audio.ts'
+import { AmmoEstimator, WEAPON_AMMO, weaponFromModel } from './ammo-estimate.ts'
+import { drawGameHud } from './game-hud.ts'
+import { damageAt, damageSides, likeliestAttacker, type DamageHit } from './damage-direction.ts'
+import { teamOfModel } from './effect-rules.ts'
+import { viewPitchFromEntity } from './replay-session.ts'
+import { buildTimeline, countRounds, type TimelineData } from './timeline-data.ts'
+import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
+import type { ReplayFrameSample } from './replay-session.ts'
+import { ReelScene } from './reel-scene.ts'
+import { drawHud } from './reel-hud.ts'
+
+/** Exact HUD values from outside the demo, such as an AMXX sidecar file. */
+export type HudOverrides = Partial<{
+  health: number
+  armor: number
+  helmet: boolean
+  money: number
+  clip: number
+  reserve: number
+}>
+
+export type HighlightReelOptions = {
+  /**
+   * Values the HLTV demo does not carry (money, armor, exact ammo) for the
+   * followed player at a demo time. Without it money and armor are hidden
+   * and ammo is estimated from shots and reloads.
+   */
+  hudOverrides?: (demoTime: number) => HudOverrides | null
+  demo: ArrayBuffer
+  files: GameFileSource
+  /** Output size in pixels. Use 1920x1080 for landscape or 1080x1920 for phone video. */
+  width: number
+  height: number
+  /** Player reference from the demo, such as `steam:7656…`; defaults to the match MVP. */
+  player?: string
+  maxClips?: number
+  watermark?: string
+  /**
+   * Third-person to first-person weapon models, for weapons whose `v_` model
+   * is not beside the `p_` model (skins and custom weapons). A match sidecar
+   * file is the natural source.
+   */
+  viewModels?: Record<string, string>
+}
+
+export type ReelClip = HighlightClip & {
+  /** Where the clip starts inside the reel, in seconds. */
+  reelStart: number
+}
+
+/** Seconds of demo replayed before a clip so animation and gait state settle. */
+const WARM_UP = 1
+/** Sampling step when replaying a round's shots and reloads for the ammo count. */
+const AMMO_STEP = 0.05
+const WARM_UP_STEP = 1 / 30
+
+/**
+ * A player's best plays from one demo, drawn first-person with a HUD into a
+ * 2D canvas. The same frames feed live preview and MP4 export, so what the
+ * player sees is what they download.
+ */
+export class HighlightReel {
+  readonly canvas: HTMLCanvasElement
+  readonly clips: ReelClip[]
+  readonly duration: number
+  readonly player: string
+  readonly playerName: string
+  readonly missingTextures: string[]
+  /** The map file path when it could not be loaded, otherwise null. */
+  readonly missingMap: string | null
+  /** The HUD sprites: kill feed icons, HUD digits and icons, damage arcs. */
+  readonly killIcons: KillIcons
+  private readonly assets: ReelAssets
+  private readonly roundStarts: ReadonlyMap<number, number>
+  private readonly roundLabels: ReadonlyMap<number, number>
+  private readonly highlightInput: HighlightInput
+  private readonly hudOverrides: ((demoTime: number) => HudOverrides | null) | null
+  private ammo = new AmmoEstimator()
+  private damageHits: DamageHit[] = []
+  private lastHealth: number | null = null
+  private readonly lastShotAt = new Map<number, number>()
+  private audioBuffer: Promise<AudioBuffer | null> | null = null
+  private readonly session: ReplaySession
+  private readonly scene: ReelScene
+  private readonly glCanvas: HTMLCanvasElement
+  private readonly context: CanvasRenderingContext2D
+  private readonly followed: number
+  private readonly watermark: string
+  private currentClip = -1
+  private lastDemoTime = 0
+
+  private constructor(init: {
+    session: ReplaySession
+    scene: ReelScene
+    glCanvas: HTMLCanvasElement
+    canvas: HTMLCanvasElement
+    clips: ReelClip[]
+    player: string
+    playerName: string
+    followed: number
+    missingTextures: string[]
+    missingMap: string | null
+    killIcons: KillIcons
+    assets: ReelAssets
+    roundStarts: ReadonlyMap<number, number>
+    roundLabels: ReadonlyMap<number, number>
+    highlightInput: HighlightInput
+    hudOverrides: ((demoTime: number) => HudOverrides | null) | null
+    watermark: string
+  }) {
+    this.session = init.session
+    this.scene = init.scene
+    this.glCanvas = init.glCanvas
+    this.canvas = init.canvas
+    this.context = init.canvas.getContext('2d') as CanvasRenderingContext2D
+    this.clips = init.clips
+    this.duration = init.clips.reduce((sum, clip) => sum + clip.endTime - clip.startTime, 0)
+    this.player = init.player
+    this.playerName = init.playerName
+    this.followed = init.followed
+    this.missingTextures = init.missingTextures
+    this.missingMap = init.missingMap
+    this.killIcons = init.killIcons
+    this.assets = init.assets
+    this.roundStarts = init.roundStarts
+    this.roundLabels = init.roundLabels
+    this.highlightInput = init.highlightInput
+    this.hudOverrides = init.hudOverrides
+    this.watermark = init.watermark
+  }
+
+  static async create(options: HighlightReelOptions): Promise<HighlightReel> {
+    const session = ReplaySession.fromBuffer(options.demo)
+    const highlightInput = toHighlightInput(session.matchEvents, session.length)
+    const candidates = findHighlightCandidates(highlightInput)
+    const roundStarts = new Map(highlightInput.rounds.map((round) => [round.round, round.startTime]))
+    const roundLabels = new Map(countRounds(highlightInput).map((round) => [round.round, round.label]))
+    const player = options.player ?? pickMatchMvp(candidates)
+    if (!player) throw new Error('The demo has no kills to build highlights from.')
+    let reelStart = 0
+    const clips = pickPlayerHighlights(candidates, player, options.maxClips ?? 3).map((clip) => {
+      const placed = { ...clip, reelStart }
+      reelStart += clip.endTime - clip.startTime
+      return placed
+    })
+    if (!clips.length) throw new Error('This player has no kills in the demo.')
+    const { name, slot } = describePlayer(session.matchEvents, player)
+    if (slot === null) throw new Error('The player is missing from the demo roster.')
+
+    const assets = new ReelAssets(options.files)
+    // Without the map the reel still plays: players, weapons and HUD over an
+    // empty background, with `missingMap` set so a page can say why.
+    const mapPath = `maps/${session.mapName}.bsp`
+    const bspBuffer = await assets.file(mapPath)
+    const bsp = bspBuffer ? parseMap(session.mapName, bspBuffer) : null
+    const wads = bsp
+      ? (await Promise.all(mapWadNames(bsp).map((wad) => assets.file(wad)))).filter(
+          (wad): wad is ArrayBuffer => wad !== null
+        )
+      : []
+
+    const glCanvas = document.createElement('canvas')
+    glCanvas.width = options.width
+    glCanvas.height = options.height
+    const canvas = document.createElement('canvas')
+    canvas.width = options.width
+    canvas.height = options.height
+    const scene = new ReelScene(glCanvas, options.width, options.height, assets, viewModelMap(options.viewModels))
+    const missingTextures = bsp ? scene.setMap(bsp, wads) : []
+    // CS falls back to the desert sky when a map names none.
+    const skyName = String((bsp?.entities[0] as any)?.skyname ?? '').trim() || 'desert'
+    const skyPaths = skyImagePaths(skyName)
+    const skyImages = Object.fromEntries(
+      await Promise.all(SKY_SIDES.map(async (side) => [side, await assets.file(skyPaths[side])] as const))
+    )
+    scene.setSky(buildSky(skyImages))
+    if (!bsp) console.warn('[reel] map not found:', mapPath)
+
+    return new HighlightReel({
+      session,
+      scene,
+      glCanvas,
+      canvas,
+      clips,
+      player,
+      playerName: name,
+      followed: slot,
+      missingTextures,
+      missingMap: bsp ? null : mapPath,
+      killIcons: await loadKillIcons((path) => assets.file(path), Object.keys(WEAPON_AMMO)),
+      roundStarts,
+      roundLabels,
+      highlightInput,
+      hudOverrides: options.hudOverrides ?? null,
+      assets,
+      watermark: options.watermark ?? '1.6 Competitive'
+    })
+  }
+
+  /**
+   * The reel's sound as one stereo buffer, built once: gunshots from weapon
+   * events, the server's sounds (footsteps, hits, bomb, reloads) and radio,
+   * as heard by the followed player. Null when no sound could be made.
+   */
+  private sentencesFile: Promise<ReadonlyMap<string, string>> | null = null
+
+  private sentences(): Promise<ReadonlyMap<string, string>> {
+    this.sentencesFile ??= this.assets
+      .file('sound/sentences.txt')
+      .then((file) => parseSentences(file ? new TextDecoder().decode(file) : ''))
+    return this.sentencesFile
+  }
+
+  /**
+   * The game sound for any stretch of the match as heard by the followed
+   * player, for playing from a spot outside the highlights. Sound that
+   * started up to a second earlier rings in, and nothing fades at the end, so
+   * consecutive stretches join up.
+   */
+  async audioRange(start: number, end: number): Promise<AudioBuffer | null> {
+    const sentences = await this.sentences()
+    // The extra second past the end keeps the clip fade out of the buffer.
+    const span = { reelStart: 0, startTime: start, endTime: end + 1 }
+    const resume = this.lastDemoTime
+    const cues = collectAudioCues(this.session, [span], this.followed, sentences)
+    // Collecting moved the session; put it back where drawing left it.
+    this.session.seek(resume)
+    if (!cues.length) return null
+    return mixAudioCues(cues, [span], end - start, (path) => this.assets.file(path)).catch((error) => {
+      console.warn('[reel] audio failed', error)
+      return null
+    })
+  }
+
+  /** The demo's length in seconds. */
+  get matchLength(): number {
+    return this.session.length
+  }
+
+  audio(): Promise<AudioBuffer | null> {
+    if (!this.audioBuffer) {
+      this.audioBuffer = (async () => {
+        const sentences = await this.sentences()
+        const cues = collectAudioCues(this.session, this.clips, this.followed, sentences)
+        // Collecting moved the session; the next draw seeks again.
+        this.currentClip = -1
+        if (!cues.length) return null
+        return mixAudioCues(cues, this.clips, this.duration, (path) => this.assets.file(path))
+      })().catch((error) => {
+        console.warn('[reel] audio failed', error)
+        return null
+      })
+    }
+    return this.audioBuffer
+  }
+
+  private track(sample: ReplayFrameSample): void {
+    for (const shooter of sample.shooters) this.lastShotAt.set(shooter, sample.time)
+    const me = sample.players.find((player) => player.entityIndex === this.followed)
+    if (!me) return
+    const health = sample.hud.health[this.followed] ?? null
+    if (health !== null && this.lastHealth !== null && health < this.lastHealth) this.recordHit(sample, me)
+    this.lastHealth = health
+    const shots = sample.shots.filter((shot) => shot.entityIndex === this.followed && isFirearmEvent(shot.weapon)).length
+    const label = this.scene.sequenceLabel(this.followed, Number(me.entity.sequence))
+    this.ammo.update(weaponFromModel(me.weaponModel), shots, /reload/i.test(label))
+  }
+
+  /** A health drop: point the damage arcs at the enemy most likely to have caused it. */
+  private recordHit(sample: ReplayFrameSample, me: ReplayFrameSample['players'][number]): void {
+    const team = teamOfModel(me.model)
+    const candidates = sample.players
+      .filter((player) => player.alive && player.entityIndex !== this.followed && (!team || teamOfModel(player.model) !== team))
+      .map((player) => {
+        const [x, y, z] = player.transform.origin
+        const pitch = (viewPitchFromEntity(player.transform.angles[0]) * Math.PI) / 180
+        const yaw = (player.transform.angles[1] * Math.PI) / 180
+        return {
+          origin: player.transform.origin as [number, number, number],
+          eye: [x, y, z + 17] as [number, number, number],
+          forward: [Math.cos(pitch) * Math.cos(yaw), Math.cos(pitch) * Math.sin(yaw), -Math.sin(pitch)] as [number, number, number],
+          sinceShot: sample.time - (this.lastShotAt.get(player.entityIndex) ?? -Infinity)
+        }
+      })
+    const origin = me.transform.origin as [number, number, number]
+    const attacker = likeliestAttacker([origin[0], origin[1], origin[2] + 10], candidates)
+    this.damageHits.push({ time: sample.time, sides: damageSides(origin, me.transform.angles[1], attacker?.origin ?? null) })
+    if (this.damageHits.length > 32) this.damageHits.shift()
+  }
+
+  /** The clip and demo time shown at `reelTime` seconds into the reel. */
+  locate(reelTime: number): { index: number; demoTime: number } {
+    let index = this.clips.findIndex(
+      (clip) => reelTime < clip.reelStart + clip.endTime - clip.startTime
+    )
+    if (index < 0) index = this.clips.length - 1
+    const clip = this.clips[index]
+    const offset = Math.min(Math.max(reelTime - clip.reelStart, 0), clip.endTime - clip.startTime)
+    return { index, demoTime: clip.startTime + offset }
+  }
+
+  /** Draws the reel at `reelTime`. Calls must move forward except to restart a clip. */
+  async drawAt(reelTime: number): Promise<void> {
+    const { index, demoTime } = this.locate(reelTime)
+    await this.render(demoTime, index, this.clips[index].startTime, this.clips[index].round)
+  }
+
+  /** The round a demo time falls in, or the last one before it. */
+  private roundAt(demoTime: number): HighlightInput['rounds'][number] | undefined {
+    const rounds = this.highlightInput.rounds
+    return rounds.find((round) => demoTime >= round.startTime && demoTime <= round.endTime) ??
+      [...rounds].reverse().find((round) => round.startTime <= demoTime)
+  }
+
+  /**
+   * Draws the followed player's view at any demo time, as when someone clicks
+   * the match timeline outside the highlights. Inside a highlight it draws
+   * that clip with its labels. Calls should move forward; a jump back or into
+   * another round replays from the round start.
+   */
+  async drawDemoTime(demoTime: number): Promise<void> {
+    const clipIndex = this.clips.findIndex((clip) => demoTime >= clip.startTime && demoTime <= clip.endTime)
+    if (clipIndex >= 0) return this.render(demoTime, clipIndex, this.clips[clipIndex].startTime, this.clips[clipIndex].round)
+    const round = this.roundAt(demoTime)
+    // Free views use negative keys, one per round, so they never collide with clips.
+    await this.render(demoTime, -2 - (round?.round ?? 0), demoTime, round?.round ?? 0)
+  }
+
+  /** Match timeline data for the followed player: rounds, kills, deaths, bomb events and the reel's clips. */
+  timeline(): TimelineData {
+    return buildTimeline({
+      input: this.highlightInput,
+      objectives: this.session.matchEvents.events.flatMap((event) =>
+        event.type === 'objective' ? [{ time: event.time, round: event.round, objective: event.objective }] : []
+      ),
+      length: this.session.length,
+      player: this.player,
+      nameOf: (ref) => describePlayer(this.session.matchEvents, ref).name,
+      highlights: this.clips.map((clip, index) => ({
+        index: index + 1,
+        start: clip.startTime,
+        end: clip.endTime,
+        title: `${clip.tags.join(' ') || 'kills'}, round ${this.roundLabels.get(clip.round) ?? clip.round}`
+      }))
+    })
+  }
+
+  private async render(demoTime: number, key: number, segmentStart: number, roundNumber: number): Promise<void> {
+    const index = key
+    const clip = key >= 0 ? this.clips[key] : null
+    if (key !== this.currentClip || demoTime < this.lastDemoTime) {
+      const warmStart = Math.max(0, Math.min(segmentStart, demoTime) - WARM_UP)
+      // Ammo is estimated from the start of the round, so play the shots and
+      // reloads before the clip through the estimator first.
+      const roundStart = Math.min(this.roundStarts.get(roundNumber) ?? warmStart, warmStart)
+      this.ammo = new AmmoEstimator()
+      this.damageHits = []
+      this.lastHealth = null
+      this.lastShotAt.clear()
+      this.session.seek(roundStart)
+      await this.scene.prepare(this.session.sample(roundStart), this.followed)
+      for (let time = roundStart; time < warmStart; time += AMMO_STEP) this.track(this.session.sample(time))
+      for (let time = warmStart; time < demoTime; time += WARM_UP_STEP) {
+        const sample = this.session.sample(time)
+        this.track(sample)
+        await this.scene.prepare(sample, this.followed)
+        this.scene.render(sample, this.followed, WARM_UP_STEP)
+      }
+      this.currentClip = index
+      this.lastDemoTime = demoTime
+    }
+    const sample = this.session.sample(demoTime)
+    this.track(sample)
+    await this.scene.prepare(sample, this.followed)
+    this.scene.render(sample, this.followed, Math.max(demoTime - this.lastDemoTime, 0))
+    this.lastDemoTime = demoTime
+
+    const { width, height } = this.canvas
+    this.context.drawImage(this.glCanvas, 0, 0, width, height)
+    const me = sample.players.find((player) => player.entityIndex === this.followed)
+    const weapon = me?.alive ? weaponFromModel(me.weaponModel) : null
+    const exact = this.hudOverrides?.(demoTime) ?? null
+    const estimated = this.ammo.get(weapon)
+    drawGameHud(this.context, width, height, this.killIcons, {
+      health: exact?.health ?? (me ? (me.alive ? sample.hud.health[this.followed] ?? 100 : 0) : null),
+      armor: exact?.armor ?? null,
+      helmet: exact?.helmet ?? false,
+      money: exact?.money ?? null,
+      ammo: estimated ? { clip: exact?.clip ?? estimated.clip, reserve: exact?.reserve ?? estimated.reserve } : null,
+      weapon,
+      roundTimeLeft: sample.hud.roundTimeLeft,
+      bombPlanted: sample.hud.bombPlanted,
+      damage: me?.alive ? damageAt(this.damageHits, demoTime) : [0, 0, 0, 0]
+    })
+    drawHud(this.context, width, height, sample, {
+      clip,
+      roundLabel: this.roundLabels.get(roundNumber) ?? roundNumber,
+      playerName: this.playerName,
+      index: index + 1,
+      total: this.clips.length
+    }, this.watermark, this.killIcons)
+  }
+
+  /**
+   * Renders every frame at a fixed rate and encodes H.264 into an MP4 with
+   * WebCodecs. Frames are drawn as fast as the machine allows, never dropped.
+   */
+  async exportMp4(
+    fps = 60,
+    onProgress?: (fraction: number) => void,
+    signal?: AbortSignal,
+    /** A stretch of the match in demo seconds to export instead of the highlights. */
+    section?: { start: number; end: number }
+  ): Promise<Blob> {
+    const range = section
+      ? { start: Math.max(0, section.start), end: Math.min(this.session.length, section.end) }
+      : null
+    if (range && range.end - range.start < 0.1) throw new Error('The marked section is too short to export.')
+    const duration = range ? range.end - range.start : this.duration
+    const drawFrame = (time: number) => (range ? this.drawDemoTime(range.start + time) : this.drawAt(time))
+    const { width, height } = this.canvas
+    if (!(await canEncodeVideo('avc', { width, height }))) {
+      throw new Error('This browser cannot encode H.264 video with WebCodecs.')
+    }
+    const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target: new BufferTarget() })
+    // About 0.12 bits per pixel per frame: 6.6 Mbit/s at 720p60, 15 Mbit/s at
+    // 1080p60. Social sites re-encode uploads, so more only makes files bigger.
+    const bitrate = Math.round(this.canvas.width * this.canvas.height * fps * 0.12)
+    const video = new CanvasSource(this.canvas, { codec: 'avc', bitrate, keyFrameInterval: 2 })
+    output.addVideoTrack(video, { frameRate: fps })
+
+    const sound = range ? await this.audioRange(range.start, range.end) : await this.audio()
+    const audioCodec =
+      sound && (await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: sound.sampleRate })) ? 'aac' : null
+    if (sound && !audioCodec) console.warn('[reel] this browser cannot encode AAC; exporting without sound')
+    const audioTrack = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: 160_000 }) : null
+    if (audioTrack) output.addAudioTrack(audioTrack)
+    await output.start()
+    if (audioTrack && sound) {
+      await audioTrack.add(sound)
+      audioTrack.close()
+    }
+
+    const frames = Math.ceil(duration * fps)
+    this.currentClip = -1
+    for (let frame = 0; frame < frames; frame++) {
+      if (signal?.aborted) {
+        await output.cancel()
+        throw new DOMException('Export cancelled', 'AbortError')
+      }
+      await drawFrame(frame / fps)
+      await video.add(frame / fps, 1 / fps)
+      onProgress?.((frame + 1) / frames)
+    }
+    await output.finalize()
+    const buffer = (output.target as BufferTarget).buffer
+    if (!buffer) throw new Error('The video encoder produced no data.')
+    return new Blob([buffer], { type: 'video/mp4' })
+  }
+
+  dispose(): void {
+    this.scene.dispose()
+  }
+}

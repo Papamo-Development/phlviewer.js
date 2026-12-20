@@ -1,0 +1,109 @@
+import { StudioModel, type StudioTexture } from '../Parsers/StudioModel.ts'
+
+/**
+ * Fetches game files by their path inside the game, such as
+ * `models/player/gign/gign.mdl`. Returns null when the file does not exist.
+ */
+export type GameFileSource = (path: string) => Promise<ArrayBuffer | null>
+
+/**
+ * Looks a path up under each root in order, the way the engine searches
+ * `cstrike` before `valve`. Roots are URLs ending without a slash.
+ */
+export const httpGameFiles =
+  (roots: string[]): GameFileSource =>
+  async (path) => {
+    for (const root of roots) {
+      const response = await fetch(`${root}/${path}`).catch(() => null)
+      // Dev servers and SPAs answer unknown paths with their HTML page.
+      if (response?.ok && !response.headers.get('content-type')?.includes('text/html')) {
+        return response.arrayBuffer()
+      }
+    }
+    return null
+  }
+
+export type LoadedStudioModel = {
+  buffer: ArrayBuffer
+  /** Textures from the model, or from its companion `T.mdl` when it has none. */
+  textures: StudioTexture[]
+}
+
+/** Caches game files and parsed models for one reel. */
+export class ReelAssets {
+  private readonly source: GameFileSource
+  private readonly files = new Map<string, Promise<ArrayBuffer | null>>()
+  private readonly models = new Map<string, Promise<LoadedStudioModel | null>>()
+
+  constructor(source: GameFileSource) {
+    this.source = source
+  }
+
+  file(path: string): Promise<ArrayBuffer | null> {
+    const key = path.replace(/\\/g, '/').toLowerCase()
+    let pending = this.files.get(key)
+    if (!pending) {
+      pending = this.source(key)
+      this.files.set(key, pending)
+    }
+    return pending
+  }
+
+  model(path: string): Promise<LoadedStudioModel | null> {
+    const key = path.replace(/\\/g, '/').toLowerCase()
+    let pending = this.models.get(key)
+    if (!pending) {
+      pending = (async () => {
+        const buffer = await this.file(key)
+        if (!buffer) return null
+        const parsed = StudioModel.parse(key, buffer)
+        if (parsed.textures.length) return { buffer, textures: parsed.textures }
+        // Large GoldSrc models keep their textures in a separate `nameT.mdl`.
+        const textureBuffer = await this.file(key.replace(/\.mdl$/, 't.mdl'))
+        const textures = textureBuffer ? StudioModel.parse(key, textureBuffer).textures : []
+        return { buffer, textures }
+      })()
+      this.models.set(key, pending)
+    }
+    return pending
+  }
+
+  /** A fresh posable instance; each drawn entity needs its own. */
+  async instance(path: string): Promise<{ model: StudioModel; textures: StudioTexture[] } | null> {
+    const loaded = await this.model(path)
+    if (!loaded) return null
+    return { model: StudioModel.parse(path, loaded.buffer), textures: loaded.textures }
+  }
+}
+
+export const playerModelPath = (model: string): string =>
+  `models/player/${model}/${model}.mdl`
+
+/**
+ * Candidate first-person models for a third-person weapon model, best first:
+ * an explicit mapping (skins and custom weapons, whose `v_` file lives in
+ * another content-addressed folder), the stock rule `models/p_ak47.mdl` →
+ * `models/v_ak47.mdl`, and a `v_` file in the same folder (`…/p.mdl` →
+ * `…/v.mdl`, `…/p_x.mdl` → `…/v_x.mdl`).
+ */
+export const viewModelCandidates = (
+  weaponModel: string,
+  explicit: ReadonlyMap<string, string> = new Map()
+): string[] => {
+  const path = weaponModel.replace(/\\/g, '/').toLowerCase()
+  const candidates: string[] = []
+  const mapped = explicit.get(path)
+  if (mapped) candidates.push(mapped.toLowerCase())
+  const sibling = path.replace(/\/p(_[^/]*)?\.mdl$/, '/v$1.mdl')
+  if (sibling !== path) candidates.push(sibling)
+  return [...new Set(candidates)]
+}
+
+/** Normalises a `p_` → `v_` mapping such as one from a match sidecar file. */
+export const viewModelMap = (entries: Record<string, string> = {}): Map<string, string> =>
+  new Map(
+    Object.entries(entries).map(([weapon, view]) => [
+      weapon.replace(/\\/g, '/').toLowerCase(),
+      view.replace(/\\/g, '/').toLowerCase()
+    ])
+  )

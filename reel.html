@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Highlight reel (dev)</title>
+    <style>
+      body { margin: 0; padding: 16px; background: #111; color: #ddd; font: 14px system-ui, sans-serif; }
+      #controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+      #player { position: relative; display: inline-flex; flex-direction: column; max-width: 100%; background: #000; }
+      #stage { position: relative; cursor: pointer; }
+      #stage canvas { max-width: 100%; max-height: 80vh; background: #000; display: block; margin: 0 auto; }
+      #player:fullscreen { display: flex; width: 100vw; height: 100vh; justify-content: center; }
+      #player:fullscreen #stage { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+      #player:fullscreen #stage canvas { max-width: 100vw; max-height: 100%; }
+      #toast { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 10px 16px;
+        background: rgba(0, 0, 0, 0.65); color: #fff; font: 600 18px system-ui, sans-serif; pointer-events: none;
+        opacity: 0; transition: opacity 0.25s; }
+      #toast.shown { opacity: 1; transition: none; }
+      #bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #15171a; }
+      #bar button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 0; background: transparent; color: #eee;
+        cursor: pointer; display: flex; align-items: center; justify-content: center; flex: none; }
+      #bar button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
+      #bar button:disabled { opacity: 0.4; cursor: default; }
+      #bar svg { width: 20px; height: 20px; fill: currentColor; }
+      #timeline { flex: 1; min-width: 0; padding-top: 4px; }
+      #clock { font: 12px ui-monospace, monospace; opacity: 0.8; white-space: nowrap; flex: none; width: 22ch; text-align: right; }
+      #status { opacity: 0.8; }
+    </style>
+  </head>
+  <body>
+    <div id="controls">
+      <input id="demo" type="file" accept=".dem" />
+      <select id="shape">
+        <option value="1280x720">16:9 (1280x720)</option>
+        <option value="1920x1080">16:9 (1920x1080)</option>
+        <option value="720x1280">9:16 (720x1280)</option>
+      </select>
+      <input id="viewmodels" placeholder='p_ → v_ map, JSON: {"models/…/p_x.mdl": "models/…/v_x.mdl"}' size="48" />
+      <button id="highlights" disabled>Play highlights</button>
+      <button id="export" disabled>Export MP4</button>
+      <span id="status">Pick a demo.</span>
+    </div>
+    <div id="clips"></div>
+    <div id="player">
+      <div id="stage"><div id="toast"></div></div>
+      <div id="bar">
+        <button id="play" disabled title="Play (Space)" aria-label="Play"></button>
+        <div id="timeline"></div>
+        <span id="clock">0:00 / 0:00</span>
+        <button id="fullscreen" title="Fullscreen (F)" aria-label="Fullscreen"></button>
+      </div>
+    </div>
+    <script type="module" src="/src/reel/dev.ts"></script>
+  </body>
+</html>

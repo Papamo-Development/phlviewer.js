@@ -32,6 +32,7 @@ export class ReplayMap {
           break
         }
         case 2: {
+          res.used = false
           this.resources.models.push(res)
           break
         }

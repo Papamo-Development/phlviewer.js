@@ -4,6 +4,9 @@ import { ReplayState } from './ReplayState'
 import * as FrameData from './FrameDataReader'
 import { Reader, ReaderDataType } from '../Reader'
 import { getInitialDeltaDecoders } from './readDelta'
+import { HighlightAnalyzer } from './Highlights'
+import { MatchEventExtractor } from './MatchEvents'
+import { buildDemoMoments } from './Moments'
 
 const checkType = (r: Reader) => {
   const magic = r.nstr(8)
@@ -40,9 +43,49 @@ const readDirectories = (r: Reader, offset: number) => {
   return directories
 }
 
+const recoverUpdateUserInfo = (r: Reader, start: number, limit: number) => {
+  const messages = []
+  const bytes = new Uint8Array(r.data.buffer)
+
+  for (let offset = start; offset + 22 < limit; ++offset) {
+    if (bytes[offset] !== FrameData.SVC.UPDATEUSERINFO || bytes[offset + 1] > 31 || bytes[offset + 6] !== 92) {
+      continue
+    }
+
+    let stringEnd = offset + 6
+    const maximumStringEnd = Math.min(limit - 16, stringEnd + 1024)
+    while (stringEnd < maximumStringEnd && bytes[stringEnd] !== 0) {
+      const character = bytes[stringEnd]
+      if (character < 32 || character > 126) break
+      stringEnd++
+    }
+    if (stringEnd >= maximumStringEnd || bytes[stringEnd] !== 0) continue
+
+    let clientUserInfo = ''
+    for (let index = offset + 6; index < stringEnd; ++index) {
+      clientUserInfo += String.fromCharCode(bytes[index])
+    }
+    if (!clientUserInfo.includes('\\name\\') || !clientUserInfo.includes('\\model\\')) continue
+
+    messages.push({
+      type: FrameData.SVC.UPDATEUSERINFO,
+      data: {
+        clientIndex: bytes[offset + 1],
+        clientUserId: r.data.getUint32(offset + 2, true),
+        clientUserInfo,
+        clientCdKeyHash: bytes.slice(stringEnd + 1, stringEnd + 17)
+      }
+    })
+    offset = stringEnd + 16
+  }
+
+  return messages
+}
+
 const readFrameData = (r: Reader, deltaDecoders: any, customMessages: any) => {
   const length = r.ui()
-  const limit = r.tell() + length
+  const start = r.tell()
+  const limit = start + length
   const data = []
   while (r.tell() < limit) {
     const type = r.ub()
@@ -51,19 +94,42 @@ const readFrameData = (r: Reader, deltaDecoders: any, customMessages: any) => {
     }
 
     if (type >= 64) {
-      if (customMessages[type] && customMessages[type].size > -1) {
-        r.skip(customMessages[type].size)
-      } else {
-        r.skip(r.ub())
-      }
-
+      const definition = customMessages[type]
+      const size = definition && definition.size > -1 ? definition.size : r.ub()
+      data.push({
+        type,
+        data: {
+          name: definition?.name ?? '',
+          payload: r.arrx(size, ReaderDataType.UByte)
+        }
+      })
       continue
     }
 
-    const message = FrameData.readFrame(r, type, deltaDecoders)
+    let message
+    try {
+      message = FrameData.readFrame(
+        r,
+        type,
+        deltaDecoders,
+        customMessages.isHltv === true,
+        customMessages.maxPlayers ?? 32
+      )
+    } catch (error) {
+      if (error instanceof Error && error.message === 'Bad spawnbaseline') {
+        console.warn('Skipping unsupported spawn baseline packet')
+        r.seek(limit)
+        break
+      }
+      throw error
+    }
     if (message) {
       if (type === 39) {
         customMessages[message.index] = message
+      } else if (type === FrameData.SVC.SERVERINFO) {
+        customMessages.maxPlayers = message.maxPlayers
+      } else if (type === FrameData.SVC.HLTV) {
+        customMessages.isHltv = true
       }
       data.push({
         type,
@@ -76,6 +142,20 @@ const readFrameData = (r: Reader, deltaDecoders: any, customMessages: any) => {
 
   // just in case
   r.seek(limit)
+
+  // Some GoldSrc demos put the initial user-info records directly after a
+  // bit-packed spawn baseline. If an older/variant baseline layout prevents
+  // the normal message loop from reaching them, retain those self-describing
+  // records so player slots and subsequent name changes remain available.
+  const existingUserInfo = new Set(
+    data
+      .filter((message) => message.type === FrameData.SVC.UPDATEUSERINFO)
+      .map((message) => `${message.data.clientIndex}\u0000${message.data.clientUserId}\u0000${message.data.clientUserInfo}`)
+  )
+  for (const message of recoverUpdateUserInfo(r, start, limit)) {
+    const key = `${message.data.clientIndex}\u0000${message.data.clientUserId}\u0000${message.data.clientUserInfo}`
+    if (!existingUserInfo.has(key)) data.push(message)
+  }
 
   return data
 }
@@ -107,7 +187,12 @@ const readFrame = (r: Reader, deltaDecoders: any, customMessages: any) => {
       break
     }
     case 4: {
-      r.skip(32)
+      frame.clientData = {
+        position: [r.f(), r.f(), r.f()],
+        rotation: [r.f(), r.f(), r.f()],
+        weaponFlags: r.ui(),
+        fov: r.f()
+      }
       break
     }
     case 5: {
@@ -303,7 +388,7 @@ export class Replay {
 
     const deltaDecoders = getInitialDeltaDecoders()
 
-    const customMessages = []
+    const customMessages: any = []
 
     for (let i = 0; i < directories.length; ++i) {
       r.seek(directories[i].offset)
@@ -432,10 +517,20 @@ export class Replay {
                 continue
               }
 
-              const frameData = FrameData.readFrame(r, type, deltaDecoders)
+              const frameData = FrameData.readFrame(
+                r,
+                type,
+                deltaDecoders,
+                customMessages.isHltv === true,
+                customMessages.maxPlayers ?? 32
+              )
               if (frameData) {
                 if (type === 39) {
                   customMessages[frameData.index] = frameData
+                } else if (type === FrameData.SVC.SERVERINFO) {
+                  customMessages.maxPlayers = frameData.maxPlayers
+                } else if (type === FrameData.SVC.HLTV) {
+                  customMessages.isHltv = true
                 }
                 macro.frameData.push({ type, frameData })
               } else {
@@ -547,7 +642,9 @@ export class Replay {
 
     const maps = []
     const deltaDecoders = getInitialDeltaDecoders()
-    const customMessages: any[] = []
+    const customMessages: any = []
+    const highlightAnalyzer = new HighlightAnalyzer()
+    const eventExtractor = new MatchEventExtractor()
 
     const header = readHeader(r)
     const directories = readDirectories(r, header.dirOffset)
@@ -563,7 +660,12 @@ export class Replay {
     r.seek(directories[0].offset)
     while (r.tell() < directoryEndOffset) {
       const frame = readFrame(r, deltaDecoders, customMessages)
-      state.feedFrame(frame)
+      state.feedFrame(
+        frame,
+        currentMap?.resources.models,
+        currentMap?.resources.sounds,
+        currentMap?.resources.events
+      )
 
       if (frame.error) {
         throw new Error('Encountered error while reading replay')
@@ -609,7 +711,19 @@ export class Replay {
       }
 
       const frame = readFrame(r, deltaDecoders, customMessages)
-      state.feedFrame(frame)
+      state.feedFrame(
+        frame,
+        currentMap.resources.models,
+        currentMap.resources.sounds,
+        currentMap.resources.events
+      )
+      highlightAnalyzer.observe(frame, state.players, Math.max(0, maps.indexOf(currentMap)))
+      eventExtractor.observe(
+        frame,
+        state.players,
+        Math.max(0, maps.indexOf(currentMap)),
+        currentMap.name
+      )
       lastFrame = frame
 
       if (frame.error) {
@@ -681,6 +795,7 @@ export class Replay {
 
       if (currentChunk.startTime + 10 < frame.time) {
         // set last chunks data
+        currentChunk.timeLength = frame.time - currentChunk.startTime
         const lastFrameLength = offset - lastFrameOffset
         const tempOffset = r.tell()
         r.seek(lastFrameOffset)
@@ -694,11 +809,17 @@ export class Replay {
       }
     }
 
+    const matchEvents = eventExtractor.finish()
     return {
       length: directories[1].time,
+      gameDir: header.modName,
       maps,
       deltaDecoders,
-      customMessages
+      customMessages,
+      highlights: highlightAnalyzer.finish(directories[1].time),
+      matchEvents,
+      moments: buildDemoMoments(matchEvents),
+      header
     }
   }
 

@@ -1,5 +1,5 @@
 import { Reader, ReaderDataType } from '../Reader'
-import { paletteWithLastTransToRGBA, paletteToRGBA } from './Util'
+import { paletteGradientToRGBA, paletteWithLastTransToRGBA, paletteToRGBA } from './Util'
 
 interface SpriteHeader {
   version: number
@@ -74,24 +74,41 @@ export class Sprite {
     const palette = r.arrx(paletteSize * 3, ReaderDataType.UByte)
 
     const frames: SpriteFrame[] = []
-    for (let i = 0; i < header.frameCount; ++i) {
+    const readFrame = (group: number) => {
       const frame = {
-        group: r.i(),
+        group,
         position: [r.i(), r.i()],
         width: r.i(),
         height: r.i(),
-        data: new Uint8Array(header.width * header.height * 4)
+        data: new Uint8Array(0)
       }
 
-      const pixels = r.arrx(header.width * header.height, ReaderDataType.UByte)
+      const pixels = r.arrx(frame.width * frame.height, ReaderDataType.UByte)
 
-      if (header.alphaType === SpriteAlphaType.SPR_ALPHTEST) {
+      if (header.alphaType === SpriteAlphaType.SPR_INDEXALPHA) {
+        frame.data = paletteGradientToRGBA(pixels, palette)
+      } else if (header.alphaType === SpriteAlphaType.SPR_ALPHTEST) {
         frame.data = paletteWithLastTransToRGBA(pixels, palette)
       } else {
         frame.data = paletteToRGBA(pixels, palette)
       }
 
       frames.push(frame)
+    }
+
+    for (let i = 0; i < header.frameCount; ++i) {
+      const group = r.i()
+      if (group === 0) {
+        readFrame(group)
+      } else if (group === 1) {
+        const groupFrameCount = r.i()
+        r.skip(groupFrameCount * 4) // frame intervals
+        for (let frame = 0; frame < groupFrameCount; frame++) {
+          readFrame(group)
+        }
+      } else {
+        throw new Error(`Unsupported sprite frame type: ${group}`)
+      }
     }
 
     return new Sprite(header, frames)

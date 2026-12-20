@@ -23,7 +23,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build"
+    "build": "tsc && vite build",
+    "test": "node --test tests/*.test.mjs"
   },
   "repository": {
     "type": "git",
@@ -37,11 +38,14 @@
   "homepage": "https://skyrim.github.io/hlviewer.js",
   "dependencies": {
     "gl-matrix": "^3.4.4",
+    "mediabunny": "^1.66.8",
     "nanoevents": "^9.0.0",
-    "solid-js": "^1.9.13"
+    "solid-js": "^1.9.13",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/pngjs": "^6.0.5",
+    "@types/three": "^0.187.0",
     "pngjs": "^7.0.0",
     "typescript": "^6.0.3",
     "vite": "^8.1.0",

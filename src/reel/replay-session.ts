@@ -1,0 +1,289 @@
+import { Reader } from '../Reader.ts'
+import { Replay } from '../Replay/Replay.ts'
+import { ReplayFrameCursor } from '../Replay/ReplayFrameCursor.ts'
+import { ReplayEntitySampler } from '../Replay/ReplayEntitySampler.ts'
+import type { ReplayState } from '../Replay/ReplayState.ts'
+import type { EntityTransform } from '../Replay/EntityTransform.ts'
+import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts'
+import { resolveWeaponEventEntityIndex } from '../Replay/WeaponEffects.ts'
+import { getSpectatorEyeHeight } from '../PlayerView.ts'
+
+
+type ParsedReplay = {
+  length: number
+  maps: any[]
+  deltaDecoders: any
+  customMessages: any[]
+  matchEvents: ExtractedMatchEvents
+}
+
+export type ReplayPlayerFrame = {
+  entityIndex: number
+  name: string
+  /** Player model name from userinfo, such as `gign`. */
+  model: string
+  transform: EntityTransform
+  /** Raw entity state: sequence, frame, gaitsequence, weaponmodel, solid, usehull… */
+  entity: any
+  /** Third-person weapon model path, such as `models/p_ak47.mdl`. */
+  weaponModel: string | null
+  alive: boolean
+}
+
+/** A weapon event: the client plays the shot sound and effects from it. */
+export type ReplayShot = {
+  entityIndex: number
+  /** Event script name, such as `ak47` for `events/ak47.sc`. */
+  weapon: string
+  /** Event parameters: bparam1, bparam2, iparam1… */
+  args: Record<string, any>
+}
+
+/** A sound the server sent, or a sound command; times are demo times. */
+export type ReplaySoundMessage =
+  | {
+      kind: 'sound'
+      time: number
+      /** Path below `sound/`, such as `player/pl_step1.wav`. */
+      name: string
+      volume: number
+      attenuation: number
+      channel: number
+      entityIndex: number
+      origin: [number, number, number]
+      pitch: number
+      stop: boolean
+    }
+  /** `play`/`spk` commands and SendAudio radio sentences, heard by everyone. */
+  | { kind: 'local'; time: number; name: string; volume: number }
+  | { kind: 'sentence'; time: number; sentence: string; entityIndex: number; pitch: number }
+
+export type ReplayFrameSample = {
+  time: number
+  players: ReplayPlayerFrame[]
+  /** Entity indices that fired a weapon since the previous sample. */
+  shooters: number[]
+  /** The weapon events behind `shooters`. */
+  shots: ReplayShot[]
+  deathNotices: ReplayState['deathNotices']
+  hud: {
+    /** Health by player index; players with no message yet are missing. */
+    health: Record<number, number>
+    scores: { ct: number; terrorist: number }
+    /** Seconds left on the round (or freeze time) clock; null before the first. */
+    roundTimeLeft: number | null
+    bombPlanted: boolean
+  }
+}
+
+/**
+ * GoldSrc stores a player's view pitch in the entity as pitch / -3, as an
+ * angle in 0-360. Wrap it to ±180 first: 359.6 means -0.4, not a full turn.
+ */
+export const viewPitchFromEntity = (networkPitch: number): number => {
+  const wrapped = ((((networkPitch + 180) % 360) + 360) % 360) - 180
+  return Math.max(-89, Math.min(89, wrapped * -3))
+}
+
+export const eyeHeight = (entity: any): number =>
+  getSpectatorEyeHeight(entity?.solid, entity?.usehull)
+
+/**
+ * Plays a parsed demo forward in time. Seeking restores the nearest ten-second
+ * chunk snapshot and replays frames up to the target, so a clip can start
+ * anywhere without decoding the whole match again.
+ */
+export class ReplaySession {
+  readonly mapName: string
+  readonly length: number
+  readonly matchEvents: ExtractedMatchEvents
+  private readonly parsed: ParsedReplay
+  private state: ReplayState | null = null
+  private sampler: ReplayEntitySampler | null = null
+  private mapIndex = 0
+  private seenWeaponEvents = 0
+  /**
+   * User message definitions for decoding. Object.assign keeps the named
+   * `maxPlayers` and `isHltv` entries that an array spread would drop.
+   */
+  private readonly customMessages: any
+  private soundRecorder: ReplaySoundMessage[] | null = null
+
+  private constructor(parsed: ParsedReplay) {
+    this.parsed = parsed
+    this.length = parsed.length
+    this.matchEvents = parsed.matchEvents
+    this.mapName = parsed.maps[0]?.name ?? ''
+    this.customMessages = Object.assign([], parsed.customMessages)
+  }
+
+  static fromBuffer(buffer: ArrayBuffer): ReplaySession {
+    return new ReplaySession(Replay.parseIntoChunks(buffer) as ParsedReplay)
+  }
+
+  private get resources(): any {
+    return this.parsed.maps[this.mapIndex].resources
+  }
+
+  private decode(reader: Reader): any {
+    const frame = Replay.readFrame(reader, this.parsed.deltaDecoders, this.customMessages)
+    if (this.soundRecorder) this.collectSounds(frame, this.soundRecorder)
+    return frame
+  }
+
+  /**
+   * Collects sound messages from every frame decoded until `stop()` is
+   * called; `messages` grows as frames decode. Frames decode a little ahead
+   * of `sample()`, so take them by time.
+   */
+  recordSounds(): { messages: readonly ReplaySoundMessage[]; stop: () => void } {
+    const recorded: ReplaySoundMessage[] = []
+    this.soundRecorder = recorded
+    return {
+      messages: recorded,
+      stop: () => {
+        if (this.soundRecorder === recorded) this.soundRecorder = null
+      }
+    }
+  }
+
+  private collectSounds(frame: any, into: ReplaySoundMessage[]): void {
+    if (frame.type >= 2 || !Array.isArray(frame.data)) return
+    for (const message of frame.data) {
+      if (message.type === 6) {
+        const data = message.data
+        // Flag 16 marks a sentence index rather than a sound index.
+        if (data.flags & 16) continue
+        const name = this.resources.sounds?.find((sound: any) => sound.index === data.soundIndex)?.name
+        if (!name || /common[\\/]null\.wav$/i.test(name)) continue
+        into.push({
+          kind: 'sound',
+          time: frame.time,
+          name: String(name).replace(/^[*!#]/, '').replace(/\\/g, '/'),
+          volume: data.volume,
+          attenuation: data.attenuation,
+          channel: data.channel,
+          entityIndex: data.entityIndex,
+          origin: [data.xPosition, data.yPosition, data.zPosition],
+          pitch: data.pitch || 100,
+          stop: (data.flags & 32) !== 0
+        })
+      } else if (message.type === 9) {
+        for (const command of message.data?.commands ?? []) {
+          const func = String(command.func ?? '').toLowerCase()
+          if ((func === 'play' || func === 'spk' || func === 'speak' || func === 'playvol') && command.params[0]) {
+            const volume = func === 'playvol' ? Number.parseFloat(command.params[1]) : 1
+            const name = String(command.params[0]).replace(/\\/g, '/')
+            into.push({
+              kind: 'local',
+              time: frame.time,
+              name: /\.wav$/i.test(name) ? name : `${name}.wav`,
+              volume: Number.isFinite(volume) ? volume : 1
+            })
+          }
+        }
+      } else if (message.type >= 64 && message.data?.name === 'SendAudio') {
+        const payload = message.data.payload as Uint8Array | undefined
+        if (!payload || payload.length < 3) continue
+        let end = 1
+        while (end < payload.length && payload[end] !== 0) end++
+        const sentence = String.fromCharCode(...payload.subarray(1, end))
+        const pitch = end + 2 < payload.length ? payload[end + 1] | (payload[end + 2] << 8) : 100
+        into.push({ kind: 'sentence', time: frame.time, sentence, entityIndex: payload[0], pitch: pitch || 100 })
+      }
+    }
+  }
+
+  seek(time: number): void {
+    const maps = this.parsed.maps
+    let mapIndex = 0
+    let chunkIndex = 0
+    for (let m = 0; m < maps.length; m++) {
+      maps[m].chunks.forEach((chunk: any, c: number) => {
+        if (chunk.startTime <= time) {
+          mapIndex = m
+          chunkIndex = c
+        }
+      })
+    }
+    this.mapIndex = mapIndex
+    const chunk = maps[mapIndex].chunks[chunkIndex]
+    const state: ReplayState = chunk.state.clone()
+    const reader: Reader = chunk.reader
+    reader.seek(0)
+    while (reader.tell() < reader.length()) {
+      const offset = reader.tell()
+      const frame = this.decode(reader)
+      if (frame.time > time) {
+        reader.seek(offset)
+        break
+      }
+      state.feedFrame(frame, this.resources.models, this.resources.sounds, this.resources.events)
+    }
+
+    const cursor = new ReplayFrameCursor(
+      maps,
+      (buffer) => new Reader(buffer),
+      (frameReader: Reader) => this.decode(frameReader)
+    )
+    cursor.seek({ mapIndex, chunkIndex, offset: reader.tell() })
+    this.state = state
+    this.sampler = new ReplayEntitySampler(maps, cursor, state, time, mapIndex)
+    this.seenWeaponEvents = state.weaponEvents.length
+  }
+
+  /** Samples the replay at `time`; times must not go backwards without a seek. */
+  sample(time: number): ReplayFrameSample {
+    if (!this.sampler || !this.state) this.seek(time)
+    const transforms = (this.sampler as ReplayEntitySampler).sample(time)
+    const state = this.state as ReplayState
+
+    const shooters = new Set<number>()
+    const shots: ReplayShot[] = []
+    for (const event of state.weaponEvents.slice(this.seenWeaponEvents)) {
+      const index = resolveWeaponEventEntityIndex(event, state.entities)
+      if (index === null) continue
+      shooters.add(index)
+      const resource = this.resources.events?.find((candidate: any) => candidate.index === event.index)?.name
+      const weapon = String(resource ?? '').replace(/\\/g, '/').match(/events\/([^/]+)\.sc$/i)?.[1]?.toLowerCase()
+      if (weapon) shots.push({ entityIndex: index, weapon, args: event.delta ?? {} })
+    }
+    this.seenWeaponEvents = state.weaponEvents.length
+
+    const players: ReplayPlayerFrame[] = []
+    for (let index = 1; index <= state.maxPlayers; index++) {
+      const transform = transforms[index]
+      const entity = state.entities[index]
+      const info = state.players[index]
+      if (!transform || !entity || !info) continue
+      const weaponModel =
+        this.resources.models.find((model: any) => model.index === entity.weaponmodel)?.name ??
+        null
+      players.push({
+        entityIndex: index,
+        name: String(info.name ?? ''),
+        model: String(info.model ?? ''),
+        transform,
+        entity,
+        weaponModel,
+        // Dead players are non-solid in HLTV snapshots.
+        alive: entity.solid !== 0
+      })
+    }
+
+    return {
+      time,
+      players,
+      shooters: [...shooters],
+      shots,
+      deathNotices: state.deathNotices.filter((notice) => notice.expiresAt >= time),
+      hud: {
+        health: { ...state.hud.health },
+        scores: { ...state.hud.scores },
+        roundTimeLeft:
+          state.lastRoundTime === null ? null : Math.max(0, state.lastRoundTime - (time - state.lastRoundTimeAt)),
+        bombPlanted: state.hud.bombPlantedAt !== null && state.hud.bombPlantedAt <= time
+      }
+    }
+  }
+}

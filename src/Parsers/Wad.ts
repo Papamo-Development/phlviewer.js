@@ -1,5 +1,5 @@
 import { Reader, ReaderDataType } from '../Reader'
-import { paletteToRGBA, paletteWithLastTransToRGBA } from './Util'
+import { paletteGradientToRGBA, paletteToRGBA, paletteWithLastTransToRGBA } from './Util'
 
 function parseDecal(r: Reader): WadDecal {
   const name = r.nstr(16)
@@ -20,10 +20,10 @@ function parseDecal(r: Reader): WadDecal {
 
   const palette = r.arrx(768, ReaderDataType.UByte)
 
-  const data =
-    name[0] === '{'
-      ? paletteWithLastTransToRGBA(pixels, palette)
-      : paletteToRGBA(pixels, palette)
+  const hasBlueTransparency = palette[255 * 3] === 0 && palette[255 * 3 + 1] === 0 && palette[255 * 3 + 2] === 255
+  const data = name[0] === '{'
+    ? hasBlueTransparency ? paletteWithLastTransToRGBA(pixels, palette) : paletteGradientToRGBA(pixels, palette)
+    : paletteToRGBA(pixels, palette)
 
   return {
     type: 'decal',
@@ -39,7 +39,7 @@ const parseCache = (_r: Reader, metadata: WadEntryMetadata): WadCache => ({
   name: metadata.name
 })
 
-function parseTexture(r: Reader): WadTexture {
+function parseTexture(r: Reader, isDecalWad = false): WadTexture {
   const name = r.nstr(16)
 
   const width = r.ui()
@@ -58,10 +58,12 @@ function parseTexture(r: Reader): WadTexture {
 
   const palette = r.arrx(768, ReaderDataType.UByte)
 
-  const data =
-    name[0] === '{'
-      ? paletteWithLastTransToRGBA(pixels, palette)
-      : paletteToRGBA(pixels, palette)
+  const hasBlueTransparency = palette[255 * 3] === 0 && palette[255 * 3 + 1] === 0 && palette[255 * 3 + 2] === 255
+  const data = name[0] === '{'
+    ? isDecalWad && !hasBlueTransparency
+      ? paletteGradientToRGBA(pixels, palette)
+      : paletteWithLastTransToRGBA(pixels, palette)
+    : paletteToRGBA(pixels, palette)
 
   return {
     type: 'texture',
@@ -118,7 +120,7 @@ const parseUnknown = (r: Reader, metadata: WadEntryMetadata): WadUnknown => ({
   data: r.arrx(metadata.length, ReaderDataType.UByte)
 })
 
-function parseEntry(r: Reader, metadata: WadEntryMetadata): WadEntry {
+function parseEntry(r: Reader, metadata: WadEntryMetadata, isDecalWad: boolean): WadEntry {
   r.seek(metadata.offset)
   switch (metadata.type) {
     case 0x40: {
@@ -128,7 +130,7 @@ function parseEntry(r: Reader, metadata: WadEntryMetadata): WadEntry {
       return parseCache(r, metadata)
     }
     case 0x43: {
-      return parseTexture(r)
+      return parseTexture(r, isDecalWad)
     }
     case 0x46: {
       return parseFont(r, metadata)
@@ -202,7 +204,7 @@ export class Wad {
     this.entries = entries
   }
 
-  static parse(buffer: ArrayBuffer) {
+  static parse(buffer: ArrayBuffer, name = '') {
     const r = new Reader(buffer)
 
     const magic = r.nstr(4)
@@ -228,7 +230,8 @@ export class Wad {
       entriesMetadata.push(entry)
     }
 
-    const entries: WadEntry[] = entriesMetadata.map(e => parseEntry(r, e))
+    const isDecalWad = /(?:^|[\\/])decals\.wad$/i.test(name)
+    const entries: WadEntry[] = entriesMetadata.map(e => parseEntry(r, e, isDecalWad))
 
     return new Wad(entries)
   }

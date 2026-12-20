@@ -24,6 +24,7 @@ export function parseModels(
     const _faces: {
       buffer: Float32Array
       textureIndex: number
+      hasLightmap: boolean
     }[] = []
 
     const v0 = new Float32Array(3)
@@ -43,7 +44,8 @@ export function parseModels(
       const faceData = {
         // 3 floats vertices | 2 floats uvs | 2 floats luvs
         buffer: new Float32Array((faces[i].edgeCount - 2) * 21),
-        textureIndex: -1
+        textureIndex: -1,
+        hasLightmap: false
       }
 
       const faceTexInfo = texinfo[faces[i].textureInfo]
@@ -121,6 +123,7 @@ export function parseModels(
       // face has a lightmap if flag is equal to 0
       if (faceTexInfo.flags === 0 || faceTexInfo.flags === -65536) {
         lightmap.processFace(faceData.buffer, faceTexInfo, faces[i].lightmapOffset)
+        faceData.hasLightmap = true
       }
 
       faceData.textureIndex = faceTexInfo.textureIndex

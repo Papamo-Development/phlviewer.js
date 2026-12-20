@@ -16,6 +16,7 @@ export interface BspModel {
   faces: {
     buffer: Float32Array
     textureIndex: number
+    hasLightmap: boolean
   }[]
 }
 

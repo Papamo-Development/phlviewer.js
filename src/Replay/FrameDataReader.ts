@@ -3,8 +3,16 @@ import { readDelta } from './readDelta'
 import { BitStream } from '../BitReader'
 import type { DeltaDecoderTable } from './DeltaDecoder'
 import { type Reader, ReaderDataType } from '../Reader'
+import { readTempEntity } from './TempEntityReader'
+import { isPlayerEntityIndex } from './EntityStateUpdates'
+export { SVC } from './ServiceMessages'
 
-type FrameDataHandler = (r: Reader, deltaDecoder: DeltaDecoderTable) => any
+type FrameDataHandler = (
+  r: Reader,
+  deltaDecoder: DeltaDecoderTable,
+  isHltv: boolean,
+  maxPlayers: number
+) => any
 
 export const frameReaders = {
   bad() {
@@ -111,7 +119,7 @@ export const frameReaders = {
       zPosition = readCoord(bs)
     }
 
-    let pitch = 1
+    let pitch = 100
     if ((flags & 8) !== 0) {
       pitch = bs.readBits(8)
     }
@@ -225,7 +233,12 @@ export const frameReaders = {
 
     return data
   },
-  clientData(r: Reader, deltaDecoders: DeltaDecoderTable) {
+  clientData(r: Reader, deltaDecoders: DeltaDecoderTable, isHltv: boolean) {
+    // HLTV packets include the SVC_CLIENTDATA marker without a payload.
+    if (isHltv) {
+      return { clientData: {} }
+    }
+
     const bs = new BitStream(r.data.buffer)
     bs.index = r.tell() * 8
 
@@ -343,7 +356,7 @@ export const frameReaders = {
       delay
     }
   },
-  spawnBaseLine(r: Reader, deltaDecoders: DeltaDecoderTable) {
+  spawnBaseLine(r: Reader, deltaDecoders: DeltaDecoderTable, _isHltv = false, maxPlayers = 32) {
     const bs = new BitStream(r.data.buffer)
     bs.index = r.tell() * 8
 
@@ -357,7 +370,7 @@ export const frameReaders = {
       const entityType = bs.readBits(2)
       let entityTypeString: string
       if (entityType & 1) {
-        if (entityIdx > 0 && entityIdx <= 32) {
+        if (isPlayerEntityIndex(entityIdx, maxPlayers)) {
           entityTypeString = 'entity_state_player_t'
         } else {
           entityTypeString = 'entity_state_t'
@@ -392,386 +405,7 @@ export const frameReaders = {
     }
   },
   tempEntity(r: Reader) {
-    const TE_BEAMPOINTS = 0 // Beam effect between two points
-    const TE_BEAMENTPOINT = 1 // Beam effect between point and entity
-    const TE_GUNSHOT = 2 // Particle effect plus ricochet sound
-    const TE_EXPLOSION = 3 // Additive sprite, 2 dynamic lights, flickering particles, explosion sound, move vertically 8 pps
-    const TE_TAREXPLOSION = 4 // Quake1 "tarbaby" explosion with sound
-    const TE_SMOKE = 5 // Alphablend sprite, move vertically 30 pps
-    const TE_TRACER = 6 // Tracer effect from point to point
-    const TE_LIGHTNING = 7 // TE_BEAMPOINTS with simplified parameters
-    const TE_BEAMENTS = 8
-    const TE_SPARKS = 9 // 8 random tracers with gravity, ricochet sprite
-    const TE_LAVASPLASH = 10 // Quake1 lava splash
-    const TE_TELEPORT = 11 // Quake1 teleport splash
-    const TE_EXPLOSION2 = 12 // Quake1 colormaped (base palette) particle explosion with sound
-    const TE_BSPDECAL = 13 // Decal from the .BSP file
-    const TE_IMPLOSION = 14 // Tracers moving toward a point
-    const TE_SPRITETRAIL = 15 // Line of moving glow sprites with gravity, fadeout, and collisions
-    const TE_SPRITE = 17 // Additive sprite, plays 1 cycle
-    const TE_BEAMSPRITE = 18 // A beam with a sprite at the end
-    const TE_BEAMTORUS = 19 // Screen aligned beam ring, expands to max radius over lifetime
-    const TE_BEAMDISK = 20 // Disk that expands to max radius over lifetime
-    const TE_BEAMCYLINDER = 21 // Cylinder that expands to max radius over lifetime
-    const TE_BEAMFOLLOW = 22 // Create a line of decaying beam segments until entity stops moving
-    const TE_GLOWSPRITE = 23
-    const TE_BEAMRING = 24 // Connect a beam ring to two entities
-    const TE_STREAK_SPLASH = 25 // Oriented shower of tracers
-    const TE_DLIGHT = 27 // Dynamic light, effect world, minor entity effect
-    const TE_ELIGHT = 28 // Point entity light, no world effect
-    const TE_TEXTMESSAGE = 29
-    const TE_LINE = 30
-    const TE_BOX = 31
-    const TE_KILLBEAM = 99 // Kill all beams attached to entity
-    const TE_LARGEFUNNEL = 100
-    const TE_BLOODSTREAM = 101 // Particle spray
-    const TE_SHOWLINE = 102 // Line of particles every 5 units, dies in 30 seconds
-    const TE_BLOOD = 103 // Particle spray
-    const TE_DECAL = 104 // Decal applied to a brush entity (not the world)
-    const TE_FIZZ = 105 // Create alpha sprites inside of entity, float upwards
-    const TE_MODEL = 106 // Create a moving model that bounces and makes a sound when it hits
-    const TE_EXPLODEMODEL = 107 // Spherical shower of models, picks from set
-    const TE_BREAKMODEL = 108 // Box of models or sprites
-    const TE_GUNSHOTDECAL = 109 // Decal and ricochet sound
-    const TE_SPRITE_SPRAY = 110 // Spray of alpha sprites
-    const TE_ARMOR_RICOCHET = 111 // Quick spark sprite, client ricochet sound.
-    const TE_PLAYERDECAL = 112
-    const TE_BUBBLES = 113 // Create alpha sprites inside of box, float upwards
-    const TE_BUBBLETRAIL = 114 // Create alpha sprites along a line, float upwards
-    const TE_BLOODSPRITE = 115 // Spray of opaque sprite1's that fall, single sprite2 for 1..2 secs (this is a high-priority tent)
-    const TE_WORLDDECAL = 116 // Decal applied to the world brush
-    const TE_WORLDDECALHIGH = 117 // Decal (with texture index > 256) applied to world brush
-    const TE_DECALHIGH = 118 // Same as TE_DECAL, but the texture index was greater than 256
-    const TE_PROJECTILE = 119 // Makes a projectile (like a nail) (this is a high-priority tent)
-    const TE_SPRAY = 120 // Throws a shower of sprites or models
-    const TE_PLAYERSPRITES = 121 // Sprites emit from a player's bounding box (ONLY use for players!)
-    const TE_PARTICLEBURST = 122 // Very similar to lavasplash
-    const TE_FIREFIELD = 123 // Makes a field of fire
-    const TE_PLAYERATTACHMENT = 124 // Attaches a TENT to a player (this is a high-priority tent)
-    const TE_KILLPLAYERATTACHMENTS = 125 // Will expire all TENTS attached to a player.
-    const TE_MULTIGUNSHOT = 126 // Much more compact shotgun message
-    const TE_USERTRACER = 127 // Larger message than the standard tracer, but allows some customization.
-
-    const type = r.ub()
-    const data: any = {}
-    switch (type) {
-      case TE_BEAMPOINTS: {
-        r.skip(24)
-        break
-      }
-
-      case TE_BEAMENTPOINT: {
-        r.skip(20)
-        break
-      }
-
-      case TE_GUNSHOT: {
-        r.skip(6)
-        break
-      }
-
-      case TE_EXPLOSION: {
-        r.skip(11)
-        break
-      }
-
-      case TE_TAREXPLOSION: {
-        r.skip(6)
-        break
-      }
-
-      case TE_SMOKE: {
-        r.skip(10)
-        break
-      }
-
-      case TE_TRACER: {
-        r.skip(12)
-        break
-      }
-
-      case TE_LIGHTNING: {
-        r.skip(17)
-        break
-      }
-
-      case TE_BEAMENTS: {
-        r.skip(16)
-        break
-      }
-
-      case TE_SPARKS: {
-        r.skip(6)
-        break
-      }
-
-      case TE_LAVASPLASH: {
-        r.skip(6)
-        break
-      }
-
-      case TE_TELEPORT: {
-        r.skip(6)
-        break
-      }
-
-      case TE_EXPLOSION2: {
-        r.skip(8)
-        break
-      }
-
-      case TE_BSPDECAL: {
-        r.skip(8)
-        const entityIndex = r.s()
-        if (entityIndex) {
-          r.skip(2)
-        }
-        break
-      }
-
-      case TE_IMPLOSION: {
-        r.skip(9)
-        break
-      }
-
-      case TE_SPRITETRAIL: {
-        r.skip(19)
-        break
-      }
-
-      case TE_SPRITE: {
-        r.skip(10)
-        break
-      }
-
-      case TE_BEAMSPRITE: {
-        r.skip(16)
-        break
-      }
-
-      case TE_BEAMTORUS: {
-        r.skip(24)
-        break
-      }
-
-      case TE_BEAMDISK: {
-        r.skip(24)
-        break
-      }
-
-      case TE_BEAMCYLINDER: {
-        r.skip(24)
-        break
-      }
-
-      case TE_BEAMFOLLOW: {
-        r.skip(10)
-        break
-      }
-
-      case TE_GLOWSPRITE: {
-        r.skip(11)
-        break
-      }
-
-      case TE_BEAMRING: {
-        r.skip(16)
-        break
-      }
-
-      case TE_STREAK_SPLASH: {
-        r.skip(19)
-        break
-      }
-
-      case TE_DLIGHT: {
-        r.skip(12)
-        break
-      }
-
-      case TE_ELIGHT: {
-        r.skip(16)
-        break
-      }
-
-      case TE_TEXTMESSAGE: {
-        data.channel = r.b()
-        data.x = r.s()
-        data.y = r.s()
-        data.effect = r.b()
-        data.textColor = [r.ub(), r.ub(), r.ub(), r.ub()]
-        data.effectColor = [r.ub(), r.ub(), r.ub(), r.ub()]
-        data.fadeInTime = r.s()
-        data.fadeOutTime = r.s()
-        data.holdTime = r.s()
-        if (data.effect) {
-          data.effectTime = r.s()
-        }
-        data.message = r.str()
-        break
-      }
-
-      case TE_LINE: {
-        r.skip(17)
-        break
-      }
-
-      case TE_BOX: {
-        r.skip(17)
-        break
-      }
-
-      case TE_KILLBEAM: {
-        r.skip(2)
-        break
-      }
-
-      case TE_LARGEFUNNEL: {
-        r.skip(10)
-        break
-      }
-
-      case TE_BLOODSTREAM: {
-        r.skip(14)
-        break
-      }
-
-      case TE_SHOWLINE: {
-        r.skip(12)
-        break
-      }
-
-      case TE_BLOOD: {
-        r.skip(14)
-        break
-      }
-
-      case TE_DECAL: {
-        r.skip(9)
-        break
-      }
-
-      case TE_FIZZ: {
-        r.skip(5)
-        break
-      }
-
-      case TE_MODEL: {
-        r.skip(17)
-        break
-      }
-
-      case TE_EXPLODEMODEL: {
-        r.skip(13)
-        break
-      }
-
-      case TE_BREAKMODEL: {
-        r.skip(24)
-        break
-      }
-
-      case TE_GUNSHOTDECAL: {
-        r.skip(9)
-        break
-      }
-
-      case TE_SPRITE_SPRAY: {
-        r.skip(17)
-        break
-      }
-
-      case TE_ARMOR_RICOCHET: {
-        r.skip(7)
-        break
-      }
-
-      case TE_PLAYERDECAL: {
-        r.skip(10)
-        break
-      }
-
-      case TE_BUBBLES: {
-        r.skip(19)
-        break
-      }
-
-      case TE_BUBBLETRAIL: {
-        r.skip(19)
-        break
-      }
-
-      case TE_BLOODSPRITE: {
-        r.skip(12)
-        break
-      }
-
-      case TE_WORLDDECAL: {
-        r.skip(7)
-        break
-      }
-
-      case TE_WORLDDECALHIGH: {
-        r.skip(7)
-        break
-      }
-
-      case TE_DECALHIGH: {
-        r.skip(9)
-        break
-      }
-
-      case TE_PROJECTILE: {
-        r.skip(16)
-        break
-      }
-
-      case TE_SPRAY: {
-        r.skip(18)
-        break
-      }
-
-      case TE_PLAYERSPRITES: {
-        r.skip(5)
-        break
-      }
-
-      case TE_PARTICLEBURST: {
-        r.skip(10)
-        break
-      }
-
-      case TE_FIREFIELD: {
-        r.skip(9)
-        break
-      }
-
-      case TE_PLAYERATTACHMENT: {
-        r.skip(7)
-        break
-      }
-
-      case TE_KILLPLAYERATTACHMENTS: {
-        r.skip(1)
-        break
-      }
-
-      case TE_MULTIGUNSHOT: {
-        r.skip(18)
-        break
-      }
-
-      case TE_USERTRACER: {
-        r.skip(15)
-        break
-      }
-
-      default: {
-        throw new Error('Unknown temp entity type')
-      }
-    }
-
-    return data
+    return readTempEntity(r)
   },
   setPause(r: Reader) {
     return {
@@ -867,7 +501,7 @@ export const frameReaders = {
       name: r.nstr(16)
     }
   },
-  packetEntities(r: Reader, deltaDecoders: DeltaDecoderTable) {
+  packetEntities(r: Reader, deltaDecoders: DeltaDecoderTable, _isHltv = false, maxPlayers = 32) {
     const bs = new BitStream(r.data.buffer)
     bs.index = r.tell() * 8
 
@@ -901,13 +535,13 @@ export const frameReaders = {
       }
 
       let entityType = 'entity_state_t'
-      if (entityNumber > 0 && entityNumber <= 32) {
+      if (isPlayerEntityIndex(entityNumber, maxPlayers)) {
         entityType = 'entity_state_player_t'
       } else if (custom) {
         entityType = 'custom_entity_state_t'
       }
 
-      entityStates.push(readDelta(bs, deltaDecoders[entityType]))
+      entityStates[entityNumber] = readDelta(bs, deltaDecoders[entityType])
     }
 
     if (bs.index % 8 > 0) {
@@ -918,7 +552,7 @@ export const frameReaders = {
 
     return { entityStates }
   },
-  deltaPacketEntities(r: Reader, deltaDecoders: DeltaDecoderTable) {
+  deltaPacketEntities(r: Reader, deltaDecoders: DeltaDecoderTable, _isHltv = false, maxPlayers = 32) {
     const bs = new BitStream(r.data.buffer)
     bs.index = r.tell() * 8
 
@@ -926,6 +560,7 @@ export const frameReaders = {
     bs.index += 8 // either updatemask or delta sequence number
 
     const entityStates = []
+    const removedEntityIndices = []
     let entityIdx = 0
     while (true) {
       const footer = bs.readBits(16)
@@ -944,12 +579,13 @@ export const frameReaders = {
       }
 
       if (removeEntity) {
+        removedEntityIndices.push(entityIdx)
         continue
       }
 
       const custom = bs.readBits(1)
       let entityType = 'entity_state_t'
-      if (entityIdx > 0 && entityIdx < 32) {
+      if (isPlayerEntityIndex(entityIdx, maxPlayers)) {
         entityType = 'entity_state_player_t'
       } else if (custom) {
         entityType = 'custom_entity_state_t'
@@ -964,7 +600,7 @@ export const frameReaders = {
       r.seek(bs.index / 8)
     }
 
-    return { entityStates }
+    return { entityStates, removedEntityIndices }
   },
   choke(): null {
     // no arguments
@@ -1208,7 +844,13 @@ const frameReadHandlers = [
   frameReaders.sendCvarValue2       // SVC_SENDCVARVALUE2          58
 ] as FrameDataHandler[]
 
-export function readFrame(r: Reader, type: number, deltaDecoders: DeltaDecoderTable) {
+export function readFrame(
+  r: Reader,
+  type: number,
+  deltaDecoders: DeltaDecoderTable,
+  isHltv = false,
+  maxPlayers = 32
+) {
   if (type === 0) {
     // SVC_BAD shouldn't happen
     return null
@@ -1216,70 +858,8 @@ export function readFrame(r: Reader, type: number, deltaDecoders: DeltaDecoderTa
 
   const handler = frameReadHandlers[type]
   if (handler) {
-    return handler(r, deltaDecoders)
+    return handler(r, deltaDecoders, isHltv, maxPlayers)
   }
 
   return null
-}
-
-export enum SVC {
-  BAD = 0,
-  NOP = 1,
-  DISCONNECT = 2,
-  EVENT = 3,
-  VERSION = 4,
-  SETVIEW = 5,
-  SOUND = 6,
-  TIME = 7,
-  PRINT = 8,
-  STUFFTEXT = 9,
-  SETANGLE = 10,
-  SERVERINFO = 11,
-  LIGHTSTYLE = 12,
-  UPDATEUSERINFO = 13,
-  DELTADESCRIPTION = 14,
-  CLIENTDATA = 15,
-  STOPSOUND = 16,
-  PINGS = 17,
-  PARTICLE = 18,
-  DAMAGE = 19,
-  SPAWN = 20,
-  EVENT_RELIABLE = 21,
-  SPAWNBASELINE = 22,
-  TEMPENTITY = 23,
-  SETPAUSE = 24,
-  SIGNONNUM = 25,
-  CENTERPRINT = 26,
-  KILLEDMONSTER = 27,
-  FOUNDSECRET = 28,
-  SPAWNSTATICSOUND = 29,
-  INTERMISSION = 30,
-  FINALE = 31,
-  CDTRACK = 32,
-  RESTORE = 33,
-  CUTSCENE = 34,
-  WEAPONANIM = 35,
-  DECALNAME = 36,
-  ROOMTYPE = 37,
-  ADDANGLE = 38,
-  NEWUSERMSG = 39,
-  PACKETENTITIES = 40,
-  DELTAPACKETENTITIES = 41,
-  CHOKE = 42,
-  RESOURCELIST = 43,
-  NEWMOVEVARS = 44,
-  RESOURCEREQUEST = 45,
-  CUSTOMIZATION = 46,
-  CROSSHAIRANGLE = 47,
-  SOUNDFADE = 48,
-  FILETXFERFAILED = 49,
-  HLTV = 50,
-  DIRECTOR = 51,
-  VOICEINIT = 52,
-  VOICEDATA = 53,
-  SENDEXTRAINFO = 54,
-  TIMESCALE = 55,
-  RESOURCELOCATION = 56,
-  SENDCVARVALUE = 57,
-  SENDCVARVALUE2 = 58
 }

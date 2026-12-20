@@ -29,3 +29,17 @@ export function paletteWithLastTransToRGBA(pixels: Uint8Array, palette: Uint8Arr
 
   return rgba
 }
+
+export function paletteGradientToRGBA(pixels: Uint8Array, palette: Uint8Array): Uint8Array<ArrayBuffer> {
+  const rgba = new Uint8Array(pixels.length * 4)
+  const red = palette[255 * 3]
+  const green = palette[255 * 3 + 1]
+  const blue = palette[255 * 3 + 2]
+  for (let i = 0; i < pixels.length; ++i) {
+    rgba[i * 4] = red
+    rgba[i * 4 + 1] = green
+    rgba[i * 4 + 2] = blue
+    rgba[i * 4 + 3] = pixels[i]
+  }
+  return rgba
+}
