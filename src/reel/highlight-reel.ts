@@ -291,6 +291,13 @@ export class HighlightReel {
     })
   }
 
+  /**
+   * Whether frames carry the clip's title card and the corner text (player,
+   * clip and watermark). A page can turn them off for a clean picture; the
+   * next frame drawn, and any video exported, follows it.
+   */
+  labels = true
+
   /** Sets or replaces the closing card, such as once a community logo has loaded; null removes it. */
   setEndCard(card: EndCard | null): void {
     this.endCard = card && this.clips.length ? card : null
@@ -484,7 +491,7 @@ export class HighlightReel {
       playerName: this.playerName,
       index: index + 1,
       total: this.clips.length
-    }, this.watermark, this.killIcons)
+    }, this.watermark, this.killIcons, this.labels)
   }
 
   /**

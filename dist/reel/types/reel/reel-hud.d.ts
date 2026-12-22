@@ -19,4 +19,6 @@ export declare const clipTitle: (clip: HighlightClip) => string;
  * exported video carries it; nothing is HTML on top. Sizes scale with the
  * shorter side so 16:9 and 9:16 outputs look alike.
  */
-export declare const drawHud: (context: HudContext, width: number, height: number, sample: ReplayFrameSample, info: HudClipInfo, watermark: string, icons?: KillIcons) => void;
+export declare const drawHud: (context: HudContext, width: number, height: number, sample: ReplayFrameSample, info: HudClipInfo, watermark: string, icons?: KillIcons, 
+/** False leaves out the title card and the corner text; the crosshair and kill feed stay. */
+labels?: boolean) => void;

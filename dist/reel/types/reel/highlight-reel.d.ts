@@ -115,6 +115,12 @@ export declare class HighlightReel {
      * consecutive stretches join up.
      */
     audioRange(start: number, end: number): Promise<AudioBuffer | null>;
+    /**
+     * Whether frames carry the clip's title card and the corner text (player,
+     * clip and watermark). A page can turn them off for a clean picture; the
+     * next frame drawn, and any video exported, follows it.
+     */
+    labels: boolean;
     /** Sets or replaces the closing card, such as once a community logo has loaded; null removes it. */
     setEndCard(card: EndCard | null): void;
     /** The demo's length in seconds. */

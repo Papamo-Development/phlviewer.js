@@ -48,7 +48,9 @@ export const drawHud = (
   sample: ReplayFrameSample,
   info: HudClipInfo,
   watermark: string,
-  icons: KillIcons = new Map()
+  icons: KillIcons = new Map(),
+  /** False leaves out the title card and the corner text; the crosshair and kill feed stay. */
+  labels = true
 ): void => {
   const unit = Math.min(width, height) / 720
   context.save()
@@ -105,6 +107,11 @@ export const drawHud = (
       x += widths[index] + gapWidth
     })
     y += 34 * unit
+  }
+
+  if (!labels) {
+    context.restore()
+    return
   }
 
   // Title card for the first seconds of the clip, then a small corner label.

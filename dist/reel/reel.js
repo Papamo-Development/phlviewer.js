@@ -24566,42 +24566,46 @@ var Hy = class e {
 	knife: "KNIFE",
 	headshots: "ALL HEADSHOTS",
 	opening: "OPENING KILL"
-}, Bx = (e) => e.tags.map((t) => t === "clutch" ? `1v${e.clutchAgainst} CLUTCH` : zx[t]).slice(0, 2).join(" · ") || `${e.killTimes.length} KILL${e.killTimes.length > 1 ? "S" : ""}`, Vx = (e, t, n, r, i, a, o = /* @__PURE__ */ new Map()) => {
-	let s = Math.min(t, n) / 720;
+}, Bx = (e) => e.tags.map((t) => t === "clutch" ? `1v${e.clutchAgainst} CLUTCH` : zx[t]).slice(0, 2).join(" · ") || `${e.killTimes.length} KILL${e.killTimes.length > 1 ? "S" : ""}`, Vx = (e, t, n, r, i, a, o = /* @__PURE__ */ new Map(), s = !0) => {
+	let c = Math.min(t, n) / 720;
 	e.save(), e.textBaseline = "middle";
-	let c = t / 2, l = n / 2;
+	let l = t / 2, u = n / 2;
 	e.fillStyle = "rgba(50, 250, 50, 0.9)";
-	let u = 5 * s, d = 7 * s, f = Math.max(1, Math.round(1.5 * s));
-	e.fillRect(c - u - d, l - f / 2, d, f), e.fillRect(c + u, l - f / 2, d, f), e.fillRect(c - f / 2, l - u - d, f, d), e.fillRect(c - f / 2, l + u, f, d), e.font = `600 ${15 * s}px "Segoe UI", Arial, sans-serif`;
-	let p = 28 * s, m = 1.5 * s, h = 6 * s;
+	let d = 5 * c, f = 7 * c, p = Math.max(1, Math.round(1.5 * c));
+	e.fillRect(l - d - f, u - p / 2, f, p), e.fillRect(l + d, u - p / 2, f, p), e.fillRect(l - p / 2, u - d - f, p, f), e.fillRect(l - p / 2, u + d, p, f), e.font = `600 ${15 * c}px "Segoe UI", Arial, sans-serif`;
+	let m = 28 * c, h = 1.5 * c, g = 6 * c;
 	for (let n of r.deathNotices.slice(-5)) {
 		let r = [];
 		n.killerName && r.push({
 			text: n.killerName,
 			color: Rx[n.killerTeam ?? "ct"]
 		});
-		let a = o.get(bb(n.weapon)), c = n.headshot ? o.get("d_headshot") : void 0;
+		let a = o.get(bb(n.weapon)), s = n.headshot ? o.get("d_headshot") : void 0;
 		a ? r.push({ icon: a }) : r.push({
 			text: `[${n.weapon}]`,
 			color: "#ffffff"
-		}), c ? r.push({ icon: c }) : n.headshot && r.push({
+		}), s ? r.push({ icon: s }) : n.headshot && r.push({
 			text: "[HS]",
 			color: "#ffffff"
 		}), r.push({
 			text: n.victimName,
 			color: Rx[n.victimTeam ?? "terrorist"]
 		});
-		let l = r.map((t) => "icon" in t ? t.icon.width * m : e.measureText(t.text).width), u = l.reduce((e, t) => e + t, 0) + h * (r.length - 1), d = t - 20 * s - u;
-		e.fillStyle = n.killerName === i.playerName ? "rgba(160, 20, 20, 0.55)" : "rgba(0, 0, 0, 0.45)", e.fillRect(d - 8 * s, p - 14 * s, u + 16 * s, 28 * s), r.forEach((t, n) => {
+		let l = r.map((t) => "icon" in t ? t.icon.width * h : e.measureText(t.text).width), u = l.reduce((e, t) => e + t, 0) + g * (r.length - 1), d = t - 20 * c - u;
+		e.fillStyle = n.killerName === i.playerName ? "rgba(160, 20, 20, 0.55)" : "rgba(0, 0, 0, 0.45)", e.fillRect(d - 8 * c, m - 14 * c, u + 16 * c, 28 * c), r.forEach((t, n) => {
 			if ("icon" in t) {
-				let r = t.icon.height * m;
-				e.globalCompositeOperation = "lighter", e.drawImage(t.icon.image, d, p - r / 2, l[n], r), e.globalCompositeOperation = "source-over";
-			} else e.fillStyle = t.color, e.fillText(t.text, d, p);
-			d += l[n] + h;
-		}), p += 34 * s;
+				let r = t.icon.height * h;
+				e.globalCompositeOperation = "lighter", e.drawImage(t.icon.image, d, m - r / 2, l[n], r), e.globalCompositeOperation = "source-over";
+			} else e.fillStyle = t.color, e.fillText(t.text, d, m);
+			d += l[n] + g;
+		}), m += 34 * c;
 	}
-	let g = i.clip ? r.time - i.clip.startTime : Infinity, _ = i.clip ? Bx(i.clip) : `Round ${i.roundLabel}`, v = g < 2.5 ? 1 : Math.max(0, 1 - (g - 2.5) / .5);
-	v > 0 && (e.globalAlpha = v, e.textAlign = "center", e.fillStyle = "rgba(0, 0, 0, 0.55)", e.fillRect(0, n * .72 - 42 * s, t, 84 * s), e.fillStyle = "#ffffff", e.font = `800 ${34 * s}px "Segoe UI", Arial, sans-serif`, e.fillText(_, t / 2, n * .72 - 12 * s), e.font = `500 ${17 * s}px "Segoe UI", Arial, sans-serif`, e.fillStyle = "rgba(255, 255, 255, 0.85)", e.fillText(`${i.playerName} · Round ${i.roundLabel}`, t / 2, n * .72 + 22 * s), e.globalAlpha = 1), e.textAlign = "left", e.font = `700 ${15 * s}px "Segoe UI", Arial, sans-serif`, e.fillStyle = "rgba(255, 255, 255, 0.9)", e.fillText(`${i.playerName}`, 20 * s, 26 * s), e.font = `500 ${13 * s}px "Segoe UI", Arial, sans-serif`, e.fillStyle = "rgba(255, 255, 255, 0.7)", e.fillText(i.clip ? `${_} · ${i.index}/${i.total}` : _, 20 * s, 46 * s), e.font = `700 ${12 * s}px "Segoe UI", Arial, sans-serif`, e.fillStyle = "rgba(255, 255, 255, 0.5)", e.fillText(a, 20 * s, 66 * s), e.restore();
+	if (!s) {
+		e.restore();
+		return;
+	}
+	let _ = i.clip ? r.time - i.clip.startTime : Infinity, v = i.clip ? Bx(i.clip) : `Round ${i.roundLabel}`, y = _ < 2.5 ? 1 : Math.max(0, 1 - (_ - 2.5) / .5);
+	y > 0 && (e.globalAlpha = y, e.textAlign = "center", e.fillStyle = "rgba(0, 0, 0, 0.55)", e.fillRect(0, n * .72 - 42 * c, t, 84 * c), e.fillStyle = "#ffffff", e.font = `800 ${34 * c}px "Segoe UI", Arial, sans-serif`, e.fillText(v, t / 2, n * .72 - 12 * c), e.font = `500 ${17 * c}px "Segoe UI", Arial, sans-serif`, e.fillStyle = "rgba(255, 255, 255, 0.85)", e.fillText(`${i.playerName} · Round ${i.roundLabel}`, t / 2, n * .72 + 22 * c), e.globalAlpha = 1), e.textAlign = "left", e.font = `700 ${15 * c}px "Segoe UI", Arial, sans-serif`, e.fillStyle = "rgba(255, 255, 255, 0.9)", e.fillText(`${i.playerName}`, 20 * c, 26 * c), e.font = `500 ${13 * c}px "Segoe UI", Arial, sans-serif`, e.fillStyle = "rgba(255, 255, 255, 0.7)", e.fillText(i.clip ? `${v} · ${i.index}/${i.total}` : v, 20 * c, 46 * c), e.font = `700 ${12 * c}px "Segoe UI", Arial, sans-serif`, e.fillStyle = "rgba(255, 255, 255, 0.5)", e.fillText(a, 20 * c, 66 * c), e.restore();
 }, Hx = (e, t, n, r, i) => {
 	let a = n / 1080, o = Math.max(0, Math.min(1, r.remaining / r.total));
 	e.save(), e.fillStyle = `rgba(255, 255, 255, ${(.22 * i).toFixed(3)})`, e.fillRect(0, 0, t, n);
@@ -24697,6 +24701,7 @@ var Hy = class e {
 		}, i = this.lastDemoTime, a = Ab(this.session, [r], this.followed, n);
 		return this.session.seek(i), a.length ? Nb(a, [r], t - e, (e) => this.assets.file(e)).catch((e) => (console.warn("[reel] audio failed", e), null)) : null;
 	}
+	labels = !0;
 	setEndCard(e) {
 		this.endCard = e && this.clips.length ? e : null, this.duration = this.clipsLength + (this.endCard ? Math.max(2.5, this.endCard.seconds ?? 4.5) : 0);
 	}
@@ -24847,7 +24852,7 @@ var Hy = class e {
 			playerName: this.playerName,
 			index: i + 1,
 			total: this.clips.length
-		}, this.watermark, this.killIcons);
+		}, this.watermark, this.killIcons, this.labels);
 	}
 	async exportMp4(e = 60, t, n, r) {
 		let i = r ? {
