@@ -156,15 +156,20 @@ export class HighlightReel {
     const candidates = findHighlightCandidates(highlightInput)
     const roundStarts = new Map(highlightInput.rounds.map((round) => [round.round, round.startTime]))
     const roundLabels = new Map(countRounds(highlightInput).map((round) => [round.round, round.label]))
-    const player = options.player ?? pickMatchMvp(candidates)
-    if (!player) throw new Error('The demo has no kills to build highlights from.')
+    // A match without kills still plays: it follows the first player on the
+    // roster and has no highlights, so pages start in the whole match.
+    const player =
+      options.player ??
+      pickMatchMvp(candidates) ??
+      session.matchEvents.players.find((candidate) => candidate.slots.length)?.ref ??
+      null
+    if (!player) throw new Error('The demo has no players to follow.')
     let reelStart = 0
     const clips = pickPlayerHighlights(candidates, player, options.maxClips ?? 3).map((clip) => {
       const placed = { ...clip, reelStart }
       reelStart += clip.endTime - clip.startTime
       return placed
     })
-    if (!clips.length) throw new Error('This player has no kills in the demo.')
     const { name, slot } = describePlayer(session.matchEvents, player)
     if (slot === null) throw new Error('The player is missing from the demo roster.')
 
@@ -312,6 +317,7 @@ export class HighlightReel {
 
   /** The clip and demo time shown at `reelTime` seconds into the reel. */
   locate(reelTime: number): { index: number; demoTime: number } {
+    if (!this.clips.length) return { index: -1, demoTime: reelTime }
     let index = this.clips.findIndex(
       (clip) => reelTime < clip.reelStart + clip.endTime - clip.startTime
     )
@@ -323,6 +329,7 @@ export class HighlightReel {
 
   /** Draws the reel at `reelTime`. Calls must move forward except to restart a clip. */
   async drawAt(reelTime: number): Promise<void> {
+    if (!this.clips.length) return this.drawDemoTime(reelTime)
     const { index, demoTime } = this.locate(reelTime)
     await this.render(demoTime, index, this.clips[index].startTime, this.clips[index].round)
   }
@@ -440,6 +447,7 @@ export class HighlightReel {
       : null
     if (range && range.end - range.start < 0.1) throw new Error('The marked section is too short to export.')
     const duration = range ? range.end - range.start : this.duration
+    if (duration <= 0) throw new Error('There are no highlights to export.')
     const drawFrame = (time: number) => (range ? this.drawDemoTime(range.start + time) : this.drawAt(time))
     const { width, height } = this.canvas
     if (!(await canEncodeVideo('avc', { width, height }))) {

@@ -24068,17 +24068,15 @@ var gy = class e {
 		this.session = e.session, this.scene = e.scene, this.glCanvas = e.glCanvas, this.canvas = e.canvas, this.context = e.canvas.getContext("2d"), this.clips = e.clips, this.duration = e.clips.reduce((e, t) => e + t.endTime - t.startTime, 0), this.player = e.player, this.playerName = e.playerName, this.followed = e.followed, this.missingTextures = e.missingTextures, this.missingMap = e.missingMap, this.killIcons = e.killIcons, this.assets = e.assets, this.roundStarts = e.roundStarts, this.roundLabels = e.roundLabels, this.text = e.text, this.highlightInput = e.highlightInput, this.hudOverrides = e.hudOverrides, this.watermark = e.watermark;
 	}
 	static async create(t) {
-		let n = zc.fromBuffer(t.demo), r = Vc(n.matchEvents, n.length), i = Xc(r), a = new Map(r.rounds.map((e) => [e.round, e.startTime])), o = new Map(wb(r).map((e) => [e.round, e.label])), s = t.player ?? Qc(i);
-		if (!s) throw Error("The demo has no kills to build highlights from.");
+		let n = zc.fromBuffer(t.demo), r = Vc(n.matchEvents, n.length), i = Xc(r), a = new Map(r.rounds.map((e) => [e.round, e.startTime])), o = new Map(wb(r).map((e) => [e.round, e.label])), s = t.player ?? Qc(i) ?? n.matchEvents.players.find((e) => e.slots.length)?.ref ?? null;
+		if (!s) throw Error("The demo has no players to follow.");
 		let c = 0, l = $c(i, s, t.maxClips ?? 3).map((e) => {
 			let t = {
 				...e,
 				reelStart: c
 			};
 			return c += e.endTime - e.startTime, t;
-		});
-		if (!l.length) throw Error("This player has no kills in the demo.");
-		let { name: u, slot: d } = Hc(n.matchEvents, s);
+		}), { name: u, slot: d } = Hc(n.matchEvents, s);
 		if (d === null) throw Error("The player is missing from the demo roster.");
 		let f = new Ol(t.files), p = `maps/${n.mapName}.bsp`, m = await f.file(p), h = m ? Ey(n.mapName, m) : null, g = h ? (await Promise.all(Dy(h).map((e) => f.file(e)))).filter((e) => e !== null) : [], _ = document.createElement("canvas");
 		_.width = t.width, _.height = t.height;
@@ -24164,6 +24162,10 @@ var gy = class e {
 		}), this.damageHits.length > 32 && this.damageHits.shift();
 	}
 	locate(e) {
+		if (!this.clips.length) return {
+			index: -1,
+			demoTime: e
+		};
 		let t = this.clips.findIndex((t) => e < t.reelStart + t.endTime - t.startTime);
 		t < 0 && (t = this.clips.length - 1);
 		let n = this.clips[t], r = Math.min(Math.max(e - n.reelStart, 0), n.endTime - n.startTime);
@@ -24173,6 +24175,7 @@ var gy = class e {
 		};
 	}
 	async drawAt(e) {
+		if (!this.clips.length) return this.drawDemoTime(e);
 		let { index: t, demoTime: n } = this.locate(e);
 		await this.render(n, t, this.clips[t].startTime, this.clips[t].round);
 	}
@@ -24255,7 +24258,9 @@ var gy = class e {
 			end: Math.min(this.session.length, r.end)
 		} : null;
 		if (i && i.end - i.start < .1) throw Error("The marked section is too short to export.");
-		let a = i ? i.end - i.start : this.duration, o = (e) => i ? this.drawDemoTime(i.start + e) : this.drawAt(e), { width: s, height: c } = this.canvas;
+		let a = i ? i.end - i.start : this.duration;
+		if (a <= 0) throw Error("There are no highlights to export.");
+		let o = (e) => i ? this.drawDemoTime(i.start + e) : this.drawAt(e), { width: s, height: c } = this.canvas;
 		if (!await ln("avc", {
 			width: s,
 			height: c
@@ -24309,7 +24314,7 @@ var gy = class e {
 	run = 0;
 	disposed = !1;
 	constructor(e, t = () => {}) {
-		this.reel = e, this.onChange = t;
+		this.reel = e, this.onChange = t, e.clips.length || (this.position.mode = "match");
 	}
 	get state() {
 		let e = this.position.mode === "reel" ? this.reel.locate(this.position.time).demoTime : this.position.time;
@@ -24402,10 +24407,10 @@ var gy = class e {
 		this.position.mode = "match", this.seek(e);
 	}
 	playHighlights() {
-		this.pause(), this.position = {
+		this.reel.clips.length && (this.pause(), this.position = {
 			mode: "reel",
 			time: 0
-		}, this.play();
+		}, this.play());
 	}
 	setVolume(e) {
 		this.volumeLevel = Math.round(Math.min(1, Math.max(0, e)) * 10) / 10, this.masterGain && (this.masterGain.gain.value = this.volumeLevel), this.emit();

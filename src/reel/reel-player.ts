@@ -37,7 +37,10 @@ export class ReelPlayer {
   constructor(
     readonly reel: HighlightReel,
     private readonly onChange: (state: ReelPlayerState) => void = () => {}
-  ) {}
+  ) {
+    // Without highlights there is only the whole match to play.
+    if (!reel.clips.length) this.position.mode = 'match'
+  }
 
   get state(): ReelPlayerState {
     const demoTime =
@@ -192,6 +195,7 @@ export class ReelPlayer {
 
   /** Back to the highlight reel from its start, playing. */
   playHighlights(): void {
+    if (!this.reel.clips.length) return
     this.pause()
     this.position = { mode: 'reel', time: 0 }
     void this.play()
