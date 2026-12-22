@@ -126,6 +126,8 @@ export const eyeHeight = (entity: any): number =>
  */
 export class ReplaySession {
   readonly mapName: string
+  /** The demo's network protocol: 45 for CS 1.3, 47 and 48 for CS 1.6; 0 when unknown. */
+  netProtocol = 0
   readonly length: number
   readonly matchEvents: ExtractedMatchEvents
   private readonly parsed: ParsedReplay
@@ -150,7 +152,9 @@ export class ReplaySession {
   }
 
   static fromBuffer(buffer: ArrayBuffer): ReplaySession {
-    return new ReplaySession(Replay.parseIntoChunks(buffer) as ParsedReplay)
+    const session = new ReplaySession(Replay.parseIntoChunks(buffer) as ParsedReplay)
+    if (buffer.byteLength >= 16) session.netProtocol = new DataView(buffer).getUint32(12, true)
+    return session
   }
 
   /** Every model the demo's current map precached, as the server named them. */

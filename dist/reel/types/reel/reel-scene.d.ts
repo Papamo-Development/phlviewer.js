@@ -57,6 +57,11 @@ export declare class ReelScene {
     private readonly readyViewAttachments;
     constructor(canvas: HTMLCanvasElement | OffscreenCanvas, width: number, height: number, assets: ReelAssets, viewModels?: ReadonlyMap<string, string>, precachedModels?: readonly string[]);
     resize(width: number, height: number): void;
+    /** True for a demo recorded before CS 1.6, whose player sequences are numbered without the shield ones. */
+    legacySequences: boolean;
+    private readonly sequenceLabels;
+    /** The model's own index of the sequence the demo names for a player. */
+    private bodySequence;
     /** The label of a player's model sequence, or '' before the model has loaded. */
     sequenceLabel(entityIndex: number, sequence: number): string;
     /** Sets the sky box drawn behind the world, from `buildSky`. */

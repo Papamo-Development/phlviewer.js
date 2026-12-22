@@ -256,6 +256,7 @@ export class HighlightReel {
     canvas.width = options.width
     canvas.height = options.height
     const scene = new ReelScene(glCanvas, options.width, options.height, assets, viewModelMap(options.viewModels), session.modelNames)
+    scene.legacySequences = session.netProtocol > 0 && session.netProtocol < 47
     const missingTextures = bsp ? scene.setMap(bsp, wads) : []
     // CS falls back to the desert sky when a map names none.
     const skyName = String((bsp?.entities[0] as any)?.skyname ?? '').trim() || 'desert'

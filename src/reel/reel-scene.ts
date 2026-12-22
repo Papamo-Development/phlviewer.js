@@ -12,7 +12,7 @@ import type { AllyTag } from './ally-tags.ts'
 import { weaponFromModel } from './ammo-estimate.ts'
 import { killIconName, teamOfModel } from './effect-rules.ts'
 import { ReelAssets, viewModelCandidates } from './assets.ts'
-import { advancePlayerPose, createGaitState, type GaitState } from './player-animation.ts'
+import { advancePlayerPose, createGaitState, modelSequenceIndex, type GaitState } from './player-animation.ts'
 import {
   eyeHeight,
   viewPitchFromEntity,
@@ -165,9 +165,25 @@ export class ReelScene {
     this.viewCamera.updateProjectionMatrix()
   }
 
+  /** True for a demo recorded before CS 1.6, whose player sequences are numbered without the shield ones. */
+  legacySequences = false
+  private readonly sequenceLabels = new WeakMap<StudioModel, string[]>()
+
+  /** The model's own index of the sequence the demo names for a player. */
+  private bodySequence(model: StudioModel, sequence: number): number {
+    if (!this.legacySequences) return sequence
+    let labels = this.sequenceLabels.get(model)
+    if (!labels) {
+      labels = model.sequences.map((entry) => entry.label)
+      this.sequenceLabels.set(model, labels)
+    }
+    return modelSequenceIndex(sequence, labels, true)
+  }
+
   /** The label of a player's model sequence, or '' before the model has loaded. */
   sequenceLabel(entityIndex: number, sequence: number): string {
-    return this.players.get(entityIndex)?.model.sequences[sequence]?.label ?? ''
+    const model = this.players.get(entityIndex)?.model
+    return model?.sequences[this.bodySequence(model, sequence)]?.label ?? ''
   }
 
   /** Sets the sky box drawn behind the world, from `buildSky`. */
@@ -343,7 +359,8 @@ export class ReelScene {
       if (visual.weapon) visual.weapon.studio.group.visible = !hidden && player.alive
       if (hidden) continue
 
-      const sequence = visual.model.sequences[Number(player.entity.sequence)]
+      const bodySequence = this.bodySequence(visual.model, Number(player.entity.sequence))
+      const sequence = visual.model.sequences[bodySequence]
       const gaitIndex = Number(player.entity.gaitsequence)
       const gait = visual.model.sequences[gaitIndex]
       const pose = advancePlayerPose(
@@ -358,7 +375,7 @@ export class ReelScene {
           ? { frameCount: gait.frameCount, fps: gait.fps, linearMovementX: gait.linearMovement[0] }
           : undefined
       )
-      visual.model.updateVerticesAtFrame(pose.sequence, pose.frame, pose.gaitSequence, pose.gaitFrame, pose.blend)
+      visual.model.updateVerticesAtFrame(sequence ? bodySequence : pose.sequence, pose.frame, pose.gaitSequence, pose.gaitFrame, pose.blend)
       visual.studio.commit()
       const [x, y, z] = player.transform.origin
       visual.studio.group.position.set(x, y, z)
@@ -566,13 +583,12 @@ export class ReelScene {
     // Firearms send weapon events; grenades and many custom weapons do not, but
     // the player's third-person animation still switches to a shoot sequence.
     const sequence = player ? Number(player.entity.sequence) : null
-    const visual = this.players.get(followed)
-    const label = sequence !== null ? (visual?.model.sequences[sequence]?.label ?? '') : ''
+    const label = sequence !== null ? this.sequenceLabel(followed, sequence) : ''
     const startedSequence = sequence !== null && sequence !== this.lastFollowedSequence
     const startedShootAnimation = startedSequence && /(^|_)shoot/i.test(label)
     // Crouching mid-reload switches between body reload sequences: only the first starts one.
     const previous =
-      this.lastFollowedSequence !== null ? (visual?.model.sequences[this.lastFollowedSequence]?.label ?? '') : ''
+      this.lastFollowedSequence !== null ? this.sequenceLabel(followed, this.lastFollowedSequence) : ''
     const startedReload = startedSequence && /(^|_)reload/i.test(label) && !/(^|_)reload/i.test(previous)
     this.lastFollowedSequence = sequence
     // A seek back in time starts the shot timer over.

@@ -53,6 +53,26 @@ export const createGaitState = (origin: [number, number, number], yaw: number): 
 
 const finite = (value: unknown): value is number => Number.isFinite(value)
 
+/** Where the player sequence lists of CS 1.3 and CS 1.6 part: 1.6 put its sixteen shield sequences here. */
+const FIRST_SHIFTED_SEQUENCE = 83
+
+/**
+ * The index in a model of the sequence a demo names. A demo recorded before
+ * CS 1.6 numbers the flinch and death sequences from 83, where a CS 1.6
+ * player model has its shield sequences; drawn unshifted, a dying player
+ * crouches behind a shield that is not there. `labels` are the model's
+ * sequence labels; a model that itself has the old layout needs no shift.
+ */
+export const modelSequenceIndex = (
+  sequence: number,
+  labels: readonly string[],
+  legacyDemo: boolean
+): number => {
+  if (!legacyDemo || !(sequence >= FIRST_SHIFTED_SEQUENCE)) return sequence
+  const flinch = labels.indexOf('gut_flinch')
+  return flinch > FIRST_SHIFTED_SEQUENCE ? sequence + flinch - FIRST_SHIFTED_SEQUENCE : sequence
+}
+
 /** Advances `state` by `dt` seconds and returns the pose to draw. */
 export const advancePlayerPose = (
   state: GaitState,

@@ -105,6 +105,8 @@ export declare const eyeHeight: (entity: any) => number;
  */
 export declare class ReplaySession {
     readonly mapName: string;
+    /** The demo's network protocol: 45 for CS 1.3, 47 and 48 for CS 1.6; 0 when unknown. */
+    netProtocol: number;
     readonly length: number;
     readonly matchEvents: ExtractedMatchEvents;
     private readonly parsed;

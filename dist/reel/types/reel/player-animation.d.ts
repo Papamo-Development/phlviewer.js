@@ -32,5 +32,13 @@ export type PlayerPose = {
 };
 export declare const normalizeAngle: (angle: number) => number;
 export declare const createGaitState: (origin: [number, number, number], yaw: number) => GaitState;
+/**
+ * The index in a model of the sequence a demo names. A demo recorded before
+ * CS 1.6 numbers the flinch and death sequences from 83, where a CS 1.6
+ * player model has its shield sequences; drawn unshifted, a dying player
+ * crouches behind a shield that is not there. `labels` are the model's
+ * sequence labels; a model that itself has the old layout needs no shift.
+ */
+export declare const modelSequenceIndex: (sequence: number, labels: readonly string[], legacyDemo: boolean) => number;
 /** Advances `state` by `dt` seconds and returns the pose to draw. */
 export declare const advancePlayerPose: (state: GaitState, entity: Record<string, number>, origin: [number, number, number], viewYaw: number, networkPitch: number, dt: number, sequenceFrameCount: number, gait: GaitSequenceInfo | undefined) => PlayerPose;
