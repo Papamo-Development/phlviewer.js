@@ -9,3 +9,4 @@ export type { HighlightTag } from './highlight-picker.ts';
 export { findHighlightCandidates, pickMatchMvp, pickPlayerHighlights, HIGHLIGHT_WEIGHTS, type HighlightClip, type HighlightInput } from './highlight-picker.ts';
 export { ReplaySession } from './replay-session.ts';
 export { toHighlightInput } from './replay-events.ts';
+export { type ReelRosterPlayer, defaultReelPlayer, findReelPlayer, reelRoster } from './replay-events.ts';

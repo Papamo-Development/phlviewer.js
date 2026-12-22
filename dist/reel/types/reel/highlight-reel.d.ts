@@ -1,3 +1,4 @@
+import { type ReelRosterPlayer } from './replay-events.ts';
 import { type HighlightClip } from './highlight-picker.ts';
 import { type GameFileSource } from './assets.ts';
 import { type ReelText } from './text.ts';
@@ -33,6 +34,11 @@ export type HighlightReelOptions = {
     height: number;
     /** Player reference from the demo, such as `steam:7656…`; defaults to the match MVP. */
     player?: string;
+    /**
+     * Chooses who to follow from the demo's roster when `player` is not given,
+     * for example the person watching. Returning nothing leaves it to the MVP.
+     */
+    pickPlayer?: (roster: ReelRosterPlayer[]) => string | null | undefined;
     maxClips?: number;
     watermark?: string;
     /**
@@ -91,6 +97,8 @@ export declare class HighlightReel {
     private readonly watermark;
     private currentClip;
     private lastDemoTime;
+    /** Everyone in the demo this reel could follow instead, for a player list. */
+    get roster(): ReelRosterPlayer[];
     private constructor();
     static create(options: HighlightReelOptions): Promise<HighlightReel>;
     /**

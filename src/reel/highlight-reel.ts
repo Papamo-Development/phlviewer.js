@@ -1,6 +1,6 @@
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny'
 import { ReplaySession } from './replay-session.ts'
-import { describePlayer, toHighlightInput } from './replay-events.ts'
+import { type ReelRosterPlayer, defaultReelPlayer, describePlayer, reelRoster, toHighlightInput } from './replay-events.ts'
 import {
   findHighlightCandidates,
   pickMatchMvp,
@@ -57,6 +57,11 @@ export type HighlightReelOptions = {
   height: number
   /** Player reference from the demo, such as `steam:7656…`; defaults to the match MVP. */
   player?: string
+  /**
+   * Chooses who to follow from the demo's roster when `player` is not given,
+   * for example the person watching. Returning nothing leaves it to the MVP.
+   */
+  pickPlayer?: (roster: ReelRosterPlayer[]) => string | null | undefined
   maxClips?: number
   watermark?: string
   /**
@@ -124,6 +129,11 @@ export class HighlightReel {
   private currentClip = -1
   private lastDemoTime = 0
 
+  /** Everyone in the demo this reel could follow instead, for a player list. */
+  get roster(): ReelRosterPlayer[] {
+    return reelRoster(this.session.matchEvents)
+  }
+
   private constructor(init: {
     session: ReplaySession
     scene: ReelScene
@@ -173,13 +183,14 @@ export class HighlightReel {
     const candidates = findHighlightCandidates(highlightInput)
     const roundStarts = new Map(highlightInput.rounds.map((round) => [round.round, round.startTime]))
     const roundLabels = new Map(countRounds(highlightInput).map((round) => [round.round, round.label]))
-    // A match without kills still plays: it follows the first player on the
-    // roster and has no highlights, so pages start in the whole match.
+    // A match without kills still plays: it follows a human where it can tell
+    // one from a bot, and has no highlights, so pages start in the whole match.
+    const roster = reelRoster(session.matchEvents)
     const player =
       options.player ??
+      options.pickPlayer?.(roster) ??
       pickMatchMvp(candidates) ??
-      session.matchEvents.players.find((candidate) => candidate.slots.length)?.ref ??
-      null
+      defaultReelPlayer(roster)
     if (!player) throw new Error('The demo has no players to follow.')
     let reelStart = 0
     const clips = pickPlayerHighlights(candidates, player, options.maxClips ?? 3).map((clip) => {

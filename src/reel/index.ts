@@ -16,3 +16,4 @@ export {
 } from './highlight-picker.ts'
 export { ReplaySession } from './replay-session.ts'
 export { toHighlightInput } from './replay-events.ts'
+export { type ReelRosterPlayer, defaultReelPlayer, findReelPlayer, reelRoster } from './replay-events.ts'

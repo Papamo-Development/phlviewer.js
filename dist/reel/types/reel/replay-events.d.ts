@@ -11,3 +11,29 @@ export declare const describePlayer: (extracted: ExtractedMatchEvents, ref: stri
     name: string;
     slot: number | null;
 };
+/** A player a reel can follow, for a page's player list. */
+export type ReelRosterPlayer = {
+    /** Reference to pass as the reel's `player`. */
+    ref: string;
+    /** The name the player ended the match with. */
+    name: string;
+    /** Every name the player used, such as a Steam name and an account name. */
+    names: string[];
+    steamId64: string | null;
+    team: 'ct' | 'terrorist' | null;
+    /** Named like a stock bot ("BOT ..."); servers that give bots plain names are not detected. */
+    bot: boolean;
+};
+/** Everyone who held a player slot with a name, in roster order. */
+export declare const reelRoster: (extracted: ExtractedMatchEvents) => ReelRosterPlayer[];
+/**
+ * Who to follow when nobody was asked for and the match has no MVP: a player
+ * with a Steam identity, then anyone not named like a bot, then anyone.
+ */
+export declare const defaultReelPlayer: (roster: readonly ReelRosterPlayer[]) => string | null;
+/**
+ * The roster player known by one of `names` (an account or in-game name),
+ * ignoring case; the first name that matches anyone wins. A name also matches
+ * behind a clan tag, as in "[TAG] name".
+ */
+export declare const findReelPlayer: (roster: readonly ReelRosterPlayer[], names: readonly string[]) => string | null;
