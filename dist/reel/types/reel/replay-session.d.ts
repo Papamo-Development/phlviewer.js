@@ -123,7 +123,7 @@ export declare class ReplaySession {
     static fromBuffer(buffer: ArrayBuffer): ReplaySession;
     /** Every model the demo's current map precached, as the server named them. */
     get modelNames(): string[];
-    /** The model of an entity following `player` (MOVETYPE_FOLLOW), when it is a weapon model. */
+    /** The model of an entity attached to `player`, when it is a weapon model. The demo does not always carry the entity's move type, so the attachment alone decides. */
     private carriedModel;
     private get resources();
     private decode;

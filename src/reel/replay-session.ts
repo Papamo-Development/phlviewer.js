@@ -81,7 +81,6 @@ export const EFFECT_MEMORY = 20
 const OBJECT_MODEL = /^models\/w_[a-z0-9_.-]+\.mdl$/
 /** A stand-in weapon model with nothing in it, such as `…/p_null.mdl`. */
 const EMPTY_WEAPON_MODEL = /\/p_null\.mdl$/i
-const MOVETYPE_FOLLOW = 12
 
 export type ReplayFrameSample = {
   time: number
@@ -159,11 +158,11 @@ export class ReplaySession {
     return (this.resources.models ?? []).map((model: any) => String(model.name ?? ''))
   }
 
-  /** The model of an entity following `player` (MOVETYPE_FOLLOW), when it is a weapon model. */
+  /** The model of an entity attached to `player`, when it is a weapon model. The demo does not always carry the entity's move type, so the attachment alone decides. */
   private carriedModel(state: ReplayState, player: number): string | null {
     for (let index = state.maxPlayers + 1; index < state.entities.length; index++) {
       const entity = state.entities[index]
-      if (!entity || entity.movetype !== MOVETYPE_FOLLOW || entity.aiment !== player) continue
+      if (!entity || entity.aiment !== player) continue
       const name = this.resources.models.find((model: any) => model.index === entity.modelindex)?.name
       if (typeof name === 'string' && /\/p(_[^/]*)?\.mdl$/i.test(name.replace(/\\/g, '/'))) return name
     }
