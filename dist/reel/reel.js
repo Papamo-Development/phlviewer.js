@@ -24707,15 +24707,15 @@ var Gy = class e {
 		if (!this.allies) return [];
 		let i = [], a = new J(), o = this.camera.position;
 		for (let s of this.teammates(e, t)) {
-			let [t, c] = s.transform.origin, l = Ux(s);
-			a.set(t, c, l.feet + l.height + 4);
-			let u = a.distanceTo(o);
-			if (a.clone().sub(o).dot(this.camera.getWorldDirection(new J())) <= 8 || (a.project(this.camera), Math.abs(a.x) > 1.1)) continue;
+			let [t, c, l] = s.transform.origin;
+			a.set(t, c, l + 34);
+			let u = a.clone().sub(o).dot(this.camera.getWorldDirection(new J()));
+			if (u <= 8 || (a.project(this.camera), Math.abs(a.x) > 1.33 || Math.abs(a.y) > 1.33)) continue;
 			let d = e.hud.health[s.entityIndex], f = Rb(s.weaponModel);
 			i.push({
 				x: (a.x + 1) / 2 * n,
 				y: (1 - a.y) / 2 * r,
-				distance: u,
+				depth: u,
 				name: s.name,
 				health: d === void 0 ? null : Math.min(Math.max(Math.round(d), 0), 100),
 				icon: f ? Cb(f) : null
@@ -24790,25 +24790,31 @@ var Gy = class e {
 	e.globalAlpha = Math.min(1, d / .1, r.remaining / .25), e.fillStyle = "rgba(0, 0, 0, 0.45)", e.beginPath(), e.arc(s, c, l + u, 0, Math.PI * 2), e.fill(), e.lineWidth = u, e.strokeStyle = "rgba(255, 255, 255, 0.18)", e.beginPath(), e.arc(s, c, l, 0, Math.PI * 2), e.stroke(), e.strokeStyle = "#ffffff", e.lineCap = "butt", e.beginPath(), e.arc(s, c, l, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * o), e.stroke();
 	let f = 30 * a;
 	e.lineWidth = 5 * a, e.lineCap = "round", e.beginPath(), e.moveTo(s - f, c), e.quadraticCurveTo(s, c - f * 1.15, s + f, c), e.quadraticCurveTo(s, c + f * 1.15, s - f, c), e.stroke(), e.beginPath(), e.arc(s, c, f * .34, 0, Math.PI * 2), e.fillStyle = "#ffffff", e.fill(), e.strokeStyle = "rgba(0, 0, 0, 0.6)", e.lineWidth = 11 * a, e.beginPath(), e.moveTo(s - f * .8, c - f * .8), e.lineTo(s + f * .8, c + f * .8), e.stroke(), e.strokeStyle = "#ffffff", e.lineWidth = 5 * a, e.stroke(), e.restore();
-}, tS = (e) => e > 60 ? "rgb(84, 227, 117)" : e > 30 ? "rgb(242, 196, 64)" : "rgb(250, 84, 74)", nS = (e, t, n, r, i) => {
+}, tS = 960, nS = 540, rS = (e) => {
+	if (!Number.isFinite(e) || e <= 0) return 35;
+	let t = 35 + 45 / (1 + Math.max(e - 120, 0) / 250);
+	return Math.min(80, Math.max(30, Math.round(80 - (80 - t) * 1.3)));
+}, iS = (e) => {
+	if (!Number.isFinite(e)) return 0;
+	let t = Math.min(1, Math.max(0, (e - 1950) / 3450));
+	return 1 - t * t * (3 - 2 * t);
+}, aS = (e) => e > 60 ? "rgb(84, 227, 117)" : e > 30 ? "rgb(242, 196, 64)" : "rgb(250, 84, 74)", oS = "Rajdhani, \"Segoe UI\", Arial, sans-serif", sS = (e, t, n, r, i) => {
 	if (!r.length) return;
-	let a = Math.min(t, n) / 720;
-	e.save(), e.textBaseline = "middle";
-	for (let t of [...r].sort((e, t) => t.distance - e.distance)) {
-		let n = a * Math.min(1.25, Math.max(.7, 520 / Math.max(t.distance, 1)));
-		e.globalAlpha = Math.min(1, Math.max(.45, 1.3 - t.distance / 2600));
-		let { x: r, y: o } = t;
-		e.fillStyle = "rgba(0, 0, 0, 0.6)", e.beginPath(), e.moveTo(r - 6 * n, o - 15 * n), e.lineTo(r + 6 * n, o - 15 * n), e.lineTo(r, o - 5 * n), e.fill(), e.fillStyle = "rgb(120, 190, 255)", e.beginPath(), e.moveTo(r - 5 * n, o - 14.5 * n), e.lineTo(r + 5 * n, o - 14.5 * n), e.lineTo(r, o - 6.5 * n), e.fill(), e.font = `700 ${15 * n}px Rajdhani, "Segoe UI", Arial, sans-serif`;
-		let s = t.health === null ? "" : `${t.health}%`, c = s ? 5 * n : 0, l = e.measureText(t.name).width, u = s ? e.measureText(s).width : 0, d = r - (l + c + u) / 2, f = o - 27 * n;
-		e.textAlign = "left", e.fillStyle = "rgba(0, 0, 0, 0.9)", e.fillText(t.name, d + n, f + n), s && e.fillText(s, d + l + c + n, f + n), e.fillStyle = "rgb(140, 200, 255)", e.fillText(t.name, d, f), s && t.health !== null && (e.fillStyle = tS(t.health), e.fillText(s, d + l + c, f));
-		let p = t.icon ? i.get(t.icon) : void 0;
-		if (p) {
-			let t = 1.1 * n, i = p.width * t, a = p.height * t;
-			e.globalCompositeOperation = "lighter", e.drawImage(p.image, r - i / 2, f - 11 * n - a, i, a), e.globalCompositeOperation = "source-over";
+	let a = Math.min(t / tS, n / nS);
+	e.save(), e.textBaseline = "alphabetic", e.textAlign = "center";
+	for (let t of [...r].sort((e, t) => t.depth - e.depth)) {
+		let n = iS(t.depth);
+		if (n <= .01) continue;
+		let r = Math.max(rS(t.depth) / 100 * a * 2, .55), o = r * .8, { x: s, y: c } = t, l = c - 19 * r, u = c - 14 * r + 4 * o, d = t.health === null ? "" : `${t.health}%`;
+		e.globalCompositeOperation = "source-over", e.globalAlpha = n * .9, e.fillStyle = "#000000", e.font = `600 ${8 * r}px ${oS}`, e.fillText(t.name, s + r, l + r), e.font = `600 ${8 * o}px ${oS}`, d && e.fillText(d, s + o, u + o), e.globalCompositeOperation = "lighter", e.globalAlpha = n, e.font = `600 ${8 * r}px ${oS}`, e.fillStyle = "rgb(166, 232, 209)", e.fillText(t.name, s, l), d && t.health !== null && (e.font = `600 ${8 * o}px ${oS}`, e.fillStyle = aS(t.health), e.fillText(d, s, u)), e.fillStyle = "rgb(242, 252, 247)", e.beginPath(), e.moveTo(s - 3 * r, c - 8.375 * r), e.lineTo(s + 3 * r, c - 8.375 * r), e.lineTo(s, c - 4.625 * r), e.fill();
+		let f = t.icon ? i.get(t.icon) : void 0;
+		if (f) {
+			let t = 10 * r, n = Math.min(f.width / f.height * t, 45 * r);
+			e.drawImage(f.image, s - n / 2, c - 28 * r - t, n, t);
 		}
 	}
 	e.restore();
-}, rS = 1, iS = .05, aS = 1 / 30, oS = class e {
+}, cS = 1, lS = .05, uS = 1 / 30, dS = class e {
 	canvas;
 	clips;
 	duration;
@@ -25013,12 +25019,12 @@ var Gy = class e {
 	async render(e, t, n, r) {
 		let i = t, a = t >= 0 ? this.clips[t] : null;
 		if (t !== this.currentClip || e < this.lastDemoTime) {
-			let t = Math.max(0, Math.min(n, e) - rS), a = Math.min(this.roundStarts.get(r) ?? t, t);
+			let t = Math.max(0, Math.min(n, e) - cS), a = Math.min(this.roundStarts.get(r) ?? t, t);
 			this.ammo = new zb(), this.damageHits = [], this.lastHealth = null, this.lastShotAt.clear(), this.session.seek(a), await this.scene.prepare(this.session.sample(a), this.followed);
-			for (let e = a; e < t; e += iS) this.track(this.session.sample(e));
-			for (let n = t; n < e; n += aS) {
+			for (let e = a; e < t; e += lS) this.track(this.session.sample(e));
+			for (let n = t; n < e; n += uS) {
 				let e = this.session.sample(n);
-				this.track(e), await this.scene.prepare(e, this.followed), this.scene.render(e, this.followed, aS);
+				this.track(e), await this.scene.prepare(e, this.followed), this.scene.render(e, this.followed, uS);
 			}
 			this.currentClip = i, this.lastDemoTime = e;
 		}
@@ -25047,7 +25053,7 @@ var Gy = class e {
 			]
 		});
 		let p = l?.alive ? this.scene.blindness(e) : null;
-		nS(this.context, s, c, this.scene.allyTags(o, this.followed, s, c), this.killIcons), p && eS(this.context, s, c, p, this.scene.whiteout(e)), $x(this.context, s, c, o, {
+		sS(this.context, s, c, this.scene.allyTags(o, this.followed, s, c), this.killIcons), p && eS(this.context, s, c, p, this.scene.whiteout(e)), $x(this.context, s, c, o, {
 			clip: a,
 			roundLabel: this.roundLabels.get(r) ?? r,
 			playerName: this.playerName,
@@ -25101,7 +25107,7 @@ var Gy = class e {
 	dispose() {
 		this.scene.dispose();
 	}
-}, sS = 15, cS = class {
+}, fS = 15, pS = class {
 	reel;
 	onChange;
 	playingNow = !1;
@@ -25178,7 +25184,7 @@ var Gy = class e {
 			s();
 			return;
 		}
-		let s = e.matchLength, c = await e.audioRange(a, Math.min(s, a + sS));
+		let s = e.matchLength, c = await e.audioRange(a, Math.min(s, a + fS));
 		if (t !== this.run) return;
 		let l = n.currentTime + .05;
 		this.schedule(n, c, l);
@@ -25187,12 +25193,12 @@ var Gy = class e {
 			let i = a + Math.max(0, n.currentTime - l);
 			if (i >= Math.min(s, o)) return r.time = Math.min(s, o), this.pause(), await e.drawDemoTime(r.time), this.emit();
 			r.time = i;
-			let c = a + u * sS;
-			if (!d && c < s && i > c - sS / 2) {
+			let c = a + u * fS;
+			if (!d && c < s && i > c - fS / 2) {
 				d = !0;
 				let r = u++;
-				e.audioRange(c, Math.min(s, c + sS)).then((e) => {
-					d = !1, t === this.run && this.schedule(n, e, l + r * sS);
+				e.audioRange(c, Math.min(s, c + fS)).then((e) => {
+					d = !1, t === this.run && this.schedule(n, e, l + r * fS);
 				});
 			}
 			await e.drawDemoTime(i), this.emit(), requestAnimationFrame(() => void f());
@@ -25227,20 +25233,20 @@ var Gy = class e {
 	dispose() {
 		this.pause(), this.disposed = !0, this.audioContext?.close(), this.audioContext = null, this.masterGain = null;
 	}
-}, lS = {
+}, mS = {
 	ct: "#3d7fd9",
 	terrorist: "#d9822b"
-}, uS = "#4a4f57", dS = {
+}, hS = "#4a4f57", gS = {
 	kill: "#7be07b",
 	death: "#e65a5a",
 	"bomb-planted": "#ffcc33",
 	"bomb-defused": "#5ab4ff",
 	"bomb-exploded": "#ff7a3d"
-}, fS = 4, pS = 18, mS = 12, hS = 46, gS = 2, _S = "#15171a", vS = 11, yS = [
+}, _S = 4, vS = 18, yS = 12, bS = 46, xS = 2, SS = "#15171a", CS = 11, wS = [
 	235,
 	70,
 	70
-], bS = 10, xS = .002, SS = (e) => e < 60 ? `${e.toFixed(1)} s` : `${Math.floor(e / 60)}:${String(Math.floor(e % 60)).padStart(2, "0")}`, CS = 4, wS = 4, TS = .06, ES = class {
+], TS = 10, ES = .002, DS = (e) => e < 60 ? `${e.toFixed(1)} s` : `${Math.floor(e / 60)}:${String(Math.floor(e % 60)).padStart(2, "0")}`, OS = 4, kS = 4, AS = .06, jS = class {
 	data;
 	onSeek;
 	onSection;
@@ -25262,7 +25268,7 @@ var Gy = class e {
 		this.data = e, this.onSeek = t, this.onSection = n, this.icons = r, this.text = i, this.view = {
 			start: 0,
 			end: e.length
-		}, this.element = document.createElement("div"), this.element.style.cssText = "position: relative; user-select: none;", this.canvas = document.createElement("canvas"), this.canvas.style.cssText = `display: block; width: 100%; height: ${hS}px; cursor: pointer;`, this.tooltip = document.createElement("div"), this.tooltip.style.cssText = "position: absolute; bottom: 100%; transform: translateX(-50%); margin-bottom: 4px; padding: 3px 7px; background: rgba(0,0,0,0.85); color: #eee; font: 12px system-ui, sans-serif; white-space: nowrap; pointer-events: none; display: none;", this.element.append(this.canvas, this.tooltip), this.canvas.addEventListener("wheel", (e) => this.wheel(e), { passive: !1 }), this.canvas.addEventListener("pointerdown", (e) => {
+		}, this.element = document.createElement("div"), this.element.style.cssText = "position: relative; user-select: none;", this.canvas = document.createElement("canvas"), this.canvas.style.cssText = `display: block; width: 100%; height: ${bS}px; cursor: pointer;`, this.tooltip = document.createElement("div"), this.tooltip.style.cssText = "position: absolute; bottom: 100%; transform: translateX(-50%); margin-bottom: 4px; padding: 3px 7px; background: rgba(0,0,0,0.85); color: #eee; font: 12px system-ui, sans-serif; white-space: nowrap; pointer-events: none; display: none;", this.element.append(this.canvas, this.tooltip), this.canvas.addEventListener("wheel", (e) => this.wheel(e), { passive: !1 }), this.canvas.addEventListener("pointerdown", (e) => {
 			e.button === 0 && (this.canvas.setPointerCapture(e.pointerId), this.drag = {
 				anchor: this.timeAt(e.offsetX),
 				x: e.offsetX,
@@ -25270,7 +25276,7 @@ var Gy = class e {
 			});
 		}), this.canvas.addEventListener("pointermove", (e) => {
 			if (!this.drag) return this.hover(e.offsetX, e.offsetY);
-			if (!this.drag.moved && Math.abs(e.offsetX - this.drag.x) < fS) return;
+			if (!this.drag.moved && Math.abs(e.offsetX - this.drag.x) < _S) return;
 			this.drag.moved = !0, this.tooltip.style.display = "none";
 			let t = this.drag.anchor, n = this.timeAt(e.offsetX), r = Math.min(Math.max(n, t - 300), t + 300);
 			this.section = {
@@ -25285,7 +25291,7 @@ var Gy = class e {
 		}), new ResizeObserver(() => this.draw()).observe(this.canvas);
 	}
 	select(e, t = !1, n = 0) {
-		let r = CS / Math.max(this.width, 1) * this.span(), i = this.data.highlights.find((t) => e >= t.start - r && e <= t.end + r) ?? this.data.rounds.find((t) => e >= t.start && e <= t.end);
+		let r = OS / Math.max(this.width, 1) * this.span(), i = this.data.highlights.find((t) => e >= t.start - r && e <= t.end + r) ?? this.data.rounds.find((t) => e >= t.start && e <= t.end);
 		if (!i) return this.onSeek(e);
 		if (t && this.section) {
 			let t = this.data.rounds, r = t.findIndex((t) => e >= t.start && e <= t.end);
@@ -25298,7 +25304,7 @@ var Gy = class e {
 			}
 			let o = Math.min(this.section.start, t[r].start), s = Math.max(this.section.end, t[r].end);
 			if (s - o > 300.05) {
-				this.flash(this.text.sectionTooLong(SS(s - o)), n);
+				this.flash(this.text.sectionTooLong(DS(s - o)), n);
 				return;
 			}
 			this.section = {
@@ -25320,7 +25326,7 @@ var Gy = class e {
 		return [Cb(e.weapon ?? "")].flatMap((t) => {
 			let n = this.icons.get(t);
 			return n ? [{
-				image: e.kind === "death" ? Xb(n, yS) : n.image,
+				image: e.kind === "death" ? Xb(n, wS) : n.image,
 				width: n.width,
 				height: n.height
 			}] : [];
@@ -25348,7 +25354,7 @@ var Gy = class e {
 		return this.view.end - this.view.start;
 	}
 	setView(e, t) {
-		let n = this.data.length, r = Math.min(n, Math.max(bS, t - e)), i = Math.min(Math.max(e, 0), n - r);
+		let n = this.data.length, r = Math.min(n, Math.max(TS, t - e)), i = Math.min(Math.max(e, 0), n - r);
 		this.view = {
 			start: i,
 			end: i + r
@@ -25360,7 +25366,7 @@ var Gy = class e {
 		e.preventDefault();
 		let n = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.width : 1;
 		if (e.ctrlKey) {
-			let t = this.timeAt(e.offsetX), r = e.offsetX / Math.max(this.width, 1), i = this.span() * Math.exp(e.deltaY * n * xS), a = Math.min(this.data.length, Math.max(bS, i));
+			let t = this.timeAt(e.offsetX), r = e.offsetX / Math.max(this.width, 1), i = this.span() * Math.exp(e.deltaY * n * ES), a = Math.min(this.data.length, Math.max(TS, i));
 			this.setView(t - r * a, t - r * a + a);
 		} else {
 			let t = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * n / Math.max(this.width, 1) * this.span();
@@ -25372,7 +25378,7 @@ var Gy = class e {
 		if (e === this.hoveredRound || (this.hoveredRound = e, this.animating)) return;
 		this.animating = !0;
 		let t = performance.now(), n = (e) => {
-			let r = 1 - Math.exp(-Math.max(0, e - t) / 1e3 / TS);
+			let r = 1 - Math.exp(-Math.max(0, e - t) / 1e3 / AS);
 			t = e;
 			let i = !1;
 			this.data.rounds.forEach((e, t) => {
@@ -25391,7 +25397,7 @@ var Gy = class e {
 			r = this.text.sectionTooltip(`${t.toFixed(1)} s`, t >= 299.95), this.tooltip.textContent = r, this.tooltip.style.left = `${Math.min(Math.max(e, 60), this.width - 60)}px`, this.tooltip.style.display = "block";
 			return;
 		}
-		if (t < pS) {
+		if (t < vS) {
 			let t = 4;
 			for (let n of this.markerBoxes) {
 				let i = e < n.left ? n.left - e : e > n.right ? e - n.right : 0;
@@ -25399,7 +25405,7 @@ var Gy = class e {
 			}
 		}
 		if (!r) {
-			let e = this.data.rounds.find((e) => n >= e.start && n <= e.end), t = CS / Math.max(this.width, 1) * this.span(), i = this.data.highlights.find((e) => n >= e.start - t && n <= e.end + t);
+			let e = this.data.rounds.find((e) => n >= e.start && n <= e.end), t = OS / Math.max(this.width, 1) * this.span(), i = this.data.highlights.find((e) => n >= e.start - t && n <= e.end + t);
 			if (e) {
 				let t = e.winner === "ct" ? this.text.ctWin : e.winner === "terrorist" ? this.text.tWin : this.text.noWinner;
 				r = this.text.roundTooltip(e.label, t);
@@ -25415,27 +25421,27 @@ var Gy = class e {
 	draw() {
 		let e = window.devicePixelRatio || 1;
 		if (this.width = this.canvas.clientWidth, !this.width) return;
-		this.canvas.width = Math.round(this.width * e), this.canvas.height = Math.round(hS * e);
+		this.canvas.width = Math.round(this.width * e), this.canvas.height = Math.round(bS * e);
 		let t = this.canvas.getContext("2d");
-		t.setTransform(e, 0, 0, e, 0, 0), t.clearRect(0, 0, this.width, hS), t.fillStyle = _S, t.fillRect(0, 0, this.width, hS), t.fillStyle = "#23262b", t.fillRect(0, pS, this.width, mS), this.data.rounds.forEach((e, n) => {
-			let r = this.x(e.start), i = this.x(e.end), a = (this.growth[n] ?? 0) * wS;
-			t.fillStyle = e.winner ? lS[e.winner] : uS, t.fillRect(r, pS - a, Math.max(1, i - r - gS), mS + a * 2);
+		t.setTransform(e, 0, 0, e, 0, 0), t.clearRect(0, 0, this.width, bS), t.fillStyle = SS, t.fillRect(0, 0, this.width, bS), t.fillStyle = "#23262b", t.fillRect(0, vS, this.width, yS), this.data.rounds.forEach((e, n) => {
+			let r = this.x(e.start), i = this.x(e.end), a = (this.growth[n] ?? 0) * kS;
+			t.fillStyle = e.winner ? mS[e.winner] : hS, t.fillRect(r, vS - a, Math.max(1, i - r - xS), yS + a * 2);
 		}), t.strokeStyle = "#fff", t.lineWidth = 2, t.font = "600 10px system-ui, sans-serif", t.textAlign = "center", t.textBaseline = "top";
 		for (let e of this.data.highlights) {
 			let n = this.x(e.start), r = Math.max(3, this.x(e.end) - n);
-			t.strokeRect(n, pS - 1, r, 14), t.fillStyle = "#fff", t.fillText(String(e.index), n + r / 2, 33);
+			t.strokeRect(n, vS - 1, r, 14), t.fillStyle = "#fff", t.fillText(String(e.index), n + r / 2, 33);
 		}
 		this.markerBoxes = [];
 		let n = -Infinity;
 		for (let e of this.data.markers) {
 			let r = Math.round(this.x(e.time)) + .5;
 			if (r < -40 || r > this.width + 40) continue;
-			if (t.strokeStyle = dS[e.kind], e.kind === "kill" || e.kind === "death") {
-				let i = this.markerIcons(e), a = i.map((e) => e.width * vS / e.height), o = a.reduce((e, t) => e + t, 0) + Math.max(0, i.length - 1), s = r - o / 2;
+			if (t.strokeStyle = gS[e.kind], e.kind === "kill" || e.kind === "death") {
+				let i = this.markerIcons(e), a = i.map((e) => e.width * CS / e.height), o = a.reduce((e, t) => e + t, 0) + Math.max(0, i.length - 1), s = r - o / 2;
 				if (i.length && s >= n + 2) {
-					let r = s, c = pS - wS - 1 - vS;
+					let r = s, c = vS - kS - 1 - CS;
 					t.globalCompositeOperation = "lighter", i.forEach((e, n) => {
-						t.drawImage(e.image, r, c, a[n], vS), r += a[n] + 1;
+						t.drawImage(e.image, r, c, a[n], CS), r += a[n] + 1;
 					}), t.globalCompositeOperation = "source-over", n = s + o, this.markerBoxes.push({
 						left: s,
 						right: s + o,
@@ -25443,7 +25449,7 @@ var Gy = class e {
 					});
 					continue;
 				}
-				t.lineWidth = 2, t.beginPath(), t.moveTo(r, pS - 2), t.lineTo(r, 6), t.stroke(), this.markerBoxes.push({
+				t.lineWidth = 2, t.beginPath(), t.moveTo(r, vS - 2), t.lineTo(r, 6), t.stroke(), this.markerBoxes.push({
 					left: r - 3,
 					right: r + 3,
 					marker: e
@@ -25451,7 +25457,7 @@ var Gy = class e {
 				continue;
 			}
 			t.lineWidth = 1.5, t.beginPath();
-			let i = pS - 8;
+			let i = vS - 8;
 			t.moveTo(r, i - 4), t.lineTo(r + 4, i), t.lineTo(r, 14), t.lineTo(r - 4, i), t.closePath(), t.stroke(), this.markerBoxes.push({
 				left: r - 5,
 				right: r + 5,
@@ -25463,7 +25469,7 @@ var Gy = class e {
 			t.fillStyle = "rgba(255, 255, 255, 0.22)", t.fillRect(e, 0, Math.max(2, n - e), 32), t.fillStyle = "#ffe14d", t.fillRect(e - 1, 0, 2, 32), t.fillRect(n - 1, 0, 2, 32);
 		}
 		if (this.span() < this.data.length - .01) {
-			let e = hS - 3;
+			let e = bS - 3;
 			t.fillStyle = "rgba(255, 255, 255, 0.15)", t.fillRect(0, e, this.width, 2), t.fillStyle = "rgba(255, 255, 255, 0.7)";
 			let n = this.view.start / this.data.length * this.width;
 			t.fillRect(n, e, Math.max(3, this.span() / this.data.length * this.width), 2);
@@ -25475,4 +25481,4 @@ var Gy = class e {
 	}
 };
 //#endregion
-export { ql as END_CARD_SECONDS, Pl as HIGHLIGHT_WEIGHTS, oS as HighlightReel, cS as ReelPlayer, Dl as ReplaySession, ES as TimelineView, Sl as chainGameFiles, Ml as defaultReelPlayer, iu as demoTimeOfServerTime, tu as drawEndCard, Kl as englishReelText, Vl as findHighlightCandidates, Nl as findReelPlayer, hl as httpGameFiles, ru as parseServerHudLog, Ul as pickMatchMvp, Wl as pickPlayerHighlights, jl as reelRoster, au as serverHudOverrides, kl as toHighlightInput };
+export { ql as END_CARD_SECONDS, Pl as HIGHLIGHT_WEIGHTS, dS as HighlightReel, pS as ReelPlayer, Dl as ReplaySession, jS as TimelineView, Sl as chainGameFiles, Ml as defaultReelPlayer, iu as demoTimeOfServerTime, tu as drawEndCard, Kl as englishReelText, Vl as findHighlightCandidates, Nl as findReelPlayer, hl as httpGameFiles, ru as parseServerHudLog, Ul as pickMatchMvp, Wl as pickPlayerHighlights, jl as reelRoster, au as serverHudOverrides, kl as toHighlightInput };

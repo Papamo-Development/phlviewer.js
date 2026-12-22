@@ -3,11 +3,11 @@ import type { KillIcons } from './kill-icons.ts'
 
 /** One teammate's label: where the head is on screen and what to say. */
 export type AllyTag = {
-  /** Canvas pixels of the point above the head. */
+  /** Canvas pixels of the point at the top of the head. */
   x: number
   y: number
-  /** Game units from the camera. */
-  distance: number
+  /** Game units in front of the camera. */
+  depth: number
   name: string
   /** 1–100, or null when the demo does not say. */
   health: number | null
@@ -15,13 +15,34 @@ export type AllyTag = {
   icon: string | null
 }
 
+// The label copies the game client's team HUD (the launcher's native overlay):
+// the same reference frame, scale and fade by depth, offsets, colours and font.
+const REFERENCE_WIDTH = 960
+const REFERENCE_HEIGHT = 540
+
+/** Label size in percent for a teammate `depth` units ahead: 80 close up, 30 far away. */
+export const allyTagScale = (depth: number): number => {
+  if (!Number.isFinite(depth) || depth <= 0) return 35
+  const base = 35 + 45 / (1 + Math.max(depth - 120, 0) / 250)
+  return Math.min(80, Math.max(30, Math.round(80 - (80 - base) * 1.3)))
+}
+
+/** Full strength up to 1950 units, then a smooth fade to nothing at 5400. */
+export const allyTagOpacity = (depth: number): number => {
+  if (!Number.isFinite(depth)) return 0
+  const t = Math.min(1, Math.max(0, (depth - 1950) / 3450))
+  return 1 - t * t * (3 - 2 * t)
+}
+
 const healthColor = (health: number): string =>
   health > 60 ? 'rgb(84, 227, 117)' : health > 30 ? 'rgb(242, 196, 64)' : 'rgb(250, 84, 74)'
 
+const FONT = 'Rajdhani, "Segoe UI", Arial, sans-serif'
+
 /**
- * Draws teammate labels as the game's team HUD does: the weapon icon, the name
- * and health on one line, and a pointer down to the player. They shrink and
- * fade with distance and stay on screen through walls.
+ * Draws teammate labels as the game does: the weapon icon, the name, the
+ * health below it coloured by how much is left, and a pointer down to the
+ * player. They shrink and fade with distance and show through walls.
  */
 export const drawAllyTags = (
   context: HudContext,
@@ -31,54 +52,53 @@ export const drawAllyTags = (
   icons: KillIcons
 ): void => {
   if (!tags.length) return
-  const base = Math.min(width, height) / 720
+  const viewport = Math.min(width / REFERENCE_WIDTH, height / REFERENCE_HEIGHT)
   context.save()
-  context.textBaseline = 'middle'
+  context.textBaseline = 'alphabetic'
+  context.textAlign = 'center'
   // Farthest first, so a near teammate's label lies on top.
-  for (const tag of [...tags].sort((left, right) => right.distance - left.distance)) {
-    const unit = base * Math.min(1.25, Math.max(0.7, 520 / Math.max(tag.distance, 1)))
-    context.globalAlpha = Math.min(1, Math.max(0.45, 1.3 - tag.distance / 2600))
+  for (const tag of [...tags].sort((left, right) => right.depth - left.depth)) {
+    const opacity = allyTagOpacity(tag.depth)
+    if (opacity <= 0.01) continue
+    const unit = Math.max((allyTagScale(tag.depth) / 100) * viewport * 2, 0.55)
+    const statusUnit = unit * 0.8
     const { x, y } = tag
-
-    context.fillStyle = 'rgba(0, 0, 0, 0.6)'
-    context.beginPath()
-    context.moveTo(x - 6 * unit, y - 15 * unit)
-    context.lineTo(x + 6 * unit, y - 15 * unit)
-    context.lineTo(x, y - 5 * unit)
-    context.fill()
-    context.fillStyle = 'rgb(120, 190, 255)'
-    context.beginPath()
-    context.moveTo(x - 5 * unit, y - 14.5 * unit)
-    context.lineTo(x + 5 * unit, y - 14.5 * unit)
-    context.lineTo(x, y - 6.5 * unit)
-    context.fill()
-
-    context.font = `700 ${15 * unit}px Rajdhani, "Segoe UI", Arial, sans-serif`
+    const nameY = y - 19 * unit
+    const statusY = y - 14 * unit + 4 * statusUnit
     const status = tag.health === null ? '' : `${tag.health}%`
-    const gap = status ? 5 * unit : 0
-    const nameWidth = context.measureText(tag.name).width
-    const statusWidth = status ? context.measureText(status).width : 0
-    const left = x - (nameWidth + gap + statusWidth) / 2
-    const textY = y - 27 * unit
-    context.textAlign = 'left'
-    context.fillStyle = 'rgba(0, 0, 0, 0.9)'
-    context.fillText(tag.name, left + unit, textY + unit)
-    if (status) context.fillText(status, left + nameWidth + gap + unit, textY + unit)
-    context.fillStyle = 'rgb(140, 200, 255)'
-    context.fillText(tag.name, left, textY)
+
+    // A dark copy one step down and right keeps the letters legible on the map.
+    context.globalCompositeOperation = 'source-over'
+    context.globalAlpha = opacity * 0.9
+    context.fillStyle = '#000000'
+    context.font = `600 ${8 * unit}px ${FONT}`
+    context.fillText(tag.name, x + unit, nameY + unit)
+    context.font = `600 ${8 * statusUnit}px ${FONT}`
+    if (status) context.fillText(status, x + statusUnit, statusY + statusUnit)
+
+    // The game adds the label's colours to the picture.
+    context.globalCompositeOperation = 'lighter'
+    context.globalAlpha = opacity
+    context.font = `600 ${8 * unit}px ${FONT}`
+    context.fillStyle = 'rgb(166, 232, 209)'
+    context.fillText(tag.name, x, nameY)
     if (status && tag.health !== null) {
+      context.font = `600 ${8 * statusUnit}px ${FONT}`
       context.fillStyle = healthColor(tag.health)
-      context.fillText(status, left + nameWidth + gap, textY)
+      context.fillText(status, x, statusY)
     }
+    context.fillStyle = 'rgb(242, 252, 247)'
+    context.beginPath()
+    context.moveTo(x - 3 * unit, y - 8.375 * unit)
+    context.lineTo(x + 3 * unit, y - 8.375 * unit)
+    context.lineTo(x, y - 4.625 * unit)
+    context.fill()
 
     const icon = tag.icon ? icons.get(tag.icon) : undefined
     if (icon) {
-      const scale = 1.1 * unit
-      const iconWidth = icon.width * scale
-      const iconHeight = icon.height * scale
-      context.globalCompositeOperation = 'lighter'
-      context.drawImage(icon.image, x - iconWidth / 2, textY - 11 * unit - iconHeight, iconWidth, iconHeight)
-      context.globalCompositeOperation = 'source-over'
+      const iconHeight = 10 * unit
+      const iconWidth = Math.min((icon.width / icon.height) * iconHeight, 45 * unit)
+      context.drawImage(icon.image, x - iconWidth / 2, y - 28 * unit - iconHeight, iconWidth, iconHeight)
     }
   }
   context.restore()

@@ -593,20 +593,19 @@ export class ReelScene {
     const point = new THREE.Vector3()
     const eye = this.camera.position
     for (const player of this.teammates(sample, followed)) {
-      const [x, y] = player.transform.origin
-      const body = standing(player)
-      point.set(x, y, body.feet + body.height + 4)
-      const distance = point.distanceTo(eye)
+      const [x, y, z] = player.transform.origin
+      // Near the top of the classic player model, as the game anchors it.
+      point.set(x, y, z + 34)
       const ahead = point.clone().sub(eye).dot(this.camera.getWorldDirection(new THREE.Vector3()))
       if (ahead <= 8) continue
       point.project(this.camera)
-      if (Math.abs(point.x) > 1.1) continue
+      if (Math.abs(point.x) > 1.33 || Math.abs(point.y) > 1.33) continue
       const health = sample.hud.health[player.entityIndex]
       const weapon = weaponFromModel(player.weaponModel)
       tags.push({
         x: ((point.x + 1) / 2) * width,
         y: ((1 - point.y) / 2) * height,
-        distance,
+        depth: ahead,
         name: player.name,
         health: health === undefined ? null : Math.min(Math.max(Math.round(health), 0), 100),
         icon: weapon ? killIconName(weapon) : null
