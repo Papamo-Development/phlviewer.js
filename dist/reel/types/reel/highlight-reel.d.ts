@@ -121,6 +121,12 @@ export declare class HighlightReel {
      * next frame drawn, and any video exported, follows it.
      */
     labels: boolean;
+    /**
+     * Whether the followed player's teammates show through walls, with an
+     * outline and their weapon, name and health above the head, as in the game.
+     */
+    get allies(): boolean;
+    set allies(shown: boolean);
     /** Sets or replaces the closing card, such as once a community logo has loaded; null removes it. */
     setEndCard(card: EndCard | null): void;
     /** The demo's length in seconds. */

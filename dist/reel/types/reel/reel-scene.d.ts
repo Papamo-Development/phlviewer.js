@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Bsp } from '../Bsp.ts';
+import type { AllyTag } from './ally-tags.ts';
 import { ReelAssets } from './assets.ts';
 import { type ReplayFrameSample } from './replay-session.ts';
 /**
@@ -32,6 +33,9 @@ export declare class ReelScene {
     private readonly raycaster;
     private readonly pending;
     private viewModel;
+    private readonly xray;
+    /** Whether teammates show through walls with an outline and a label. */
+    allies: boolean;
     private lastShot;
     private lastFollowedSequence;
     private readonly flashes;
@@ -75,5 +79,13 @@ export declare class ReelScene {
     private view;
     /** Draws the sample as seen by entity `followed`. `dt` is the time since the last draw. */
     render(sample: ReplayFrameSample, followed: number, dt: number): void;
+    /** The followed player's living teammates, by the team their model says. */
+    private teammates;
+    private xrayAllies;
+    /**
+     * Where each teammate's label goes on a canvas of the given size, for the
+     * frame last rendered. Teammates behind the camera have none.
+     */
+    allyTags(sample: ReplayFrameSample, followed: number, width: number, height: number): AllyTag[];
     dispose(): void;
 }

@@ -6,6 +6,10 @@ import { MuzzleFlashes, sequenceMuzzleFlash } from './muzzle-flash.ts'
 import { WorldEffects } from './world-effects.ts'
 import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
 import { StudioObject } from './studio-object.ts'
+import { AllyXray, type XrayAlly } from './ally-xray.ts'
+import type { AllyTag } from './ally-tags.ts'
+import { weaponFromModel } from './ammo-estimate.ts'
+import { killIconName, teamOfModel } from './effect-rules.ts'
 import { ReelAssets, viewModelCandidates } from './assets.ts'
 import { advancePlayerPose, createGaitState, type GaitState } from './player-animation.ts'
 import {
@@ -45,6 +49,12 @@ type ViewModelState = Attached & {
 }
 
 const toRadians = (degrees: number): number => (degrees * Math.PI) / 180
+
+/** A player's feet and height in world units: the origin is the middle of the hull. */
+const standing = (player: ReplayPlayerFrame): { feet: number; height: number } => {
+  const ducked = Number(player.entity.usehull) === 1
+  return { feet: player.transform.origin[2] - (ducked ? 18 : 36), height: ducked ? 36 : 72 }
+}
 
 const findSequence = (model: StudioModel, patterns: RegExp[]): number => {
   for (const pattern of patterns) {
@@ -92,6 +102,9 @@ export class ReelScene {
   private readonly raycaster = new THREE.Raycaster()
   private readonly pending = new Set<string>()
   private viewModel: ViewModelState | null = null
+  private readonly xray = new AllyXray()
+  /** Whether teammates show through walls with an outline and a label. */
+  allies = true
   private lastShot = -Infinity
   private lastFollowedSequence: number | null = null
   private readonly flashes: MuzzleFlashes
@@ -116,7 +129,8 @@ export class ReelScene {
     this.viewModelMap = viewModels
     this.precachedModels = precachedModels
     this.flashes = new MuzzleFlashes((path) => assets.file(path))
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
+    // The stencil buffer is for the teammate outline (ally-xray.ts).
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, stencil: true })
     this.renderer.setPixelRatio(1)
     this.renderer.setSize(width, height, false)
     this.renderer.autoClear = false
@@ -532,11 +546,77 @@ export class ReelScene {
       this.renderer.clearDepth()
     }
     this.renderer.render(this.world, this.camera)
+    if (this.allies) {
+      const size = this.renderer.getSize(new THREE.Vector2())
+      this.xray.render(this.renderer, this.camera, this.xrayAllies(sample, followed), size.x, size.y)
+    }
     this.renderer.clearDepth()
     this.renderer.render(this.viewScene, this.viewCamera)
   }
 
+  /** The followed player's living teammates, by the team their model says. */
+  private teammates(sample: ReplayFrameSample, followed: number): ReplayPlayerFrame[] {
+    const team = teamOfModel(sample.players.find((player) => player.entityIndex === followed)?.model ?? '')
+    if (!team) return []
+    return sample.players.filter(
+      (player) =>
+        player.alive &&
+        player.entityIndex !== followed &&
+        teamOfModel(player.model) === team &&
+        (Number(player.entity.effects) & EF_NODRAW) === 0
+    )
+  }
+
+  private xrayAllies(sample: ReplayFrameSample, followed: number): XrayAlly[] {
+    const allies: XrayAlly[] = []
+    for (const player of this.teammates(sample, followed)) {
+      const visual = this.players.get(player.entityIndex)
+      if (!visual) continue
+      const health = sample.hud.health[player.entityIndex]
+      const { feet, height } = standing(player)
+      allies.push({
+        groups: visual.weapon ? [visual.studio.group, visual.weapon.studio.group] : [visual.studio.group],
+        // Full health has no red at all, not a sliver at the soles.
+        redBelow: health === undefined || health >= 100 ? null : feet + height * (1 - Math.max(health, 0) / 100)
+      })
+    }
+    return allies
+  }
+
+  /**
+   * Where each teammate's label goes on a canvas of the given size, for the
+   * frame last rendered. Teammates behind the camera have none.
+   */
+  allyTags(sample: ReplayFrameSample, followed: number, width: number, height: number): AllyTag[] {
+    if (!this.allies) return []
+    const tags: AllyTag[] = []
+    const point = new THREE.Vector3()
+    const eye = this.camera.position
+    for (const player of this.teammates(sample, followed)) {
+      const [x, y] = player.transform.origin
+      const body = standing(player)
+      point.set(x, y, body.feet + body.height + 4)
+      const distance = point.distanceTo(eye)
+      const ahead = point.clone().sub(eye).dot(this.camera.getWorldDirection(new THREE.Vector3()))
+      if (ahead <= 8) continue
+      point.project(this.camera)
+      if (Math.abs(point.x) > 1.1) continue
+      const health = sample.hud.health[player.entityIndex]
+      const weapon = weaponFromModel(player.weaponModel)
+      tags.push({
+        x: ((point.x + 1) / 2) * width,
+        y: ((1 - point.y) / 2) * height,
+        distance,
+        name: player.name,
+        health: health === undefined ? null : Math.min(Math.max(Math.round(health), 0), 100),
+        icon: weapon ? killIconName(weapon) : null
+      })
+    }
+    return tags
+  }
+
   dispose(): void {
+    this.xray.dispose()
     for (const visual of this.players.values()) {
       visual.studio.dispose()
       visual.weapon?.studio.dispose()

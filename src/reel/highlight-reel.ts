@@ -27,6 +27,7 @@ import type { ReplayFrameSample } from './replay-session.ts'
 import { ReelScene } from './reel-scene.ts'
 import { drawHud } from './reel-hud.ts'
 import { drawBlindIndicator } from './blind-indicator.ts'
+import { drawAllyTags } from './ally-tags.ts'
 
 /** Exact HUD values from outside the demo, such as an AMXX sidecar file. */
 export type HudOverrides = Partial<{
@@ -298,6 +299,18 @@ export class HighlightReel {
    */
   labels = true
 
+  /**
+   * Whether the followed player's teammates show through walls, with an
+   * outline and their weapon, name and health above the head, as in the game.
+   */
+  get allies(): boolean {
+    return this.scene.allies
+  }
+
+  set allies(shown: boolean) {
+    this.scene.allies = shown
+  }
+
   /** Sets or replaces the closing card, such as once a community logo has loaded; null removes it. */
   setEndCard(card: EndCard | null): void {
     this.endCard = card && this.clips.length ? card : null
@@ -484,6 +497,7 @@ export class HighlightReel {
     // A flashbang shows as an indicator of how long the blindness lasts, not
     // as a white screen, so the viewer still sees the play.
     const blindness = me?.alive ? this.scene.blindness(demoTime) : null
+    drawAllyTags(this.context, width, height, this.scene.allyTags(sample, this.followed, width, height), this.killIcons)
     if (blindness) drawBlindIndicator(this.context, width, height, blindness, this.scene.whiteout(demoTime))
     drawHud(this.context, width, height, sample, {
       clip,
