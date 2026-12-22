@@ -1,6 +1,8 @@
 import { type HighlightClip } from './highlight-picker.ts';
 import { type GameFileSource } from './assets.ts';
 import { type ReelText } from './text.ts';
+import { type EndCard } from './end-card.ts';
+import { type ServerHudRow } from './server-hud.ts';
 import { type KillIcons } from './kill-icons.ts';
 import { type TimelineData } from './timeline-data.ts';
 /** Exact HUD values from outside the demo, such as an AMXX sidecar file. */
@@ -19,6 +21,11 @@ export type HighlightReelOptions = {
      * and ammo is estimated from shots and reloads.
      */
     hudOverrides?: (demoTime: number) => HudOverrides | null;
+    /**
+     * The match server's money and armor log, matched to the demo through the
+     * server clock it records. Used when `hudOverrides` is not given.
+     */
+    serverHud?: ServerHudRow[];
     demo: ArrayBuffer;
     files: GameFileSource;
     /** Output size in pixels. Use 1920x1080 for landscape or 1080x1920 for phone video. */
@@ -36,6 +43,8 @@ export type HighlightReelOptions = {
     viewModels?: Record<string, string>;
     /** Wording for clip titles and the timeline; English by default. */
     text?: ReelText;
+    /** A closing card after the highlights: a logo with the player's name. */
+    endCard?: EndCard;
 };
 export type ReelClip = HighlightClip & {
     /** Where the clip starts inside the reel, in seconds. */
@@ -49,7 +58,13 @@ export type ReelClip = HighlightClip & {
 export declare class HighlightReel {
     readonly canvas: HTMLCanvasElement;
     readonly clips: ReelClip[];
-    readonly duration: number;
+    /** The reel's length: the clips, then the end card when there is one. */
+    duration: number;
+    /** Where the clips end and the end card starts, in reel seconds. */
+    readonly clipsLength: number;
+    private endCard;
+    /** The reel's last frame, behind the end card. */
+    private endBackground;
     readonly player: string;
     readonly playerName: string;
     readonly missingTextures: string[];
@@ -92,6 +107,8 @@ export declare class HighlightReel {
      * consecutive stretches join up.
      */
     audioRange(start: number, end: number): Promise<AudioBuffer | null>;
+    /** Sets or replaces the closing card, such as once a community logo has loaded; null removes it. */
+    setEndCard(card: EndCard | null): void;
     /** The demo's length in seconds. */
     get matchLength(): number;
     audio(): Promise<AudioBuffer | null>;

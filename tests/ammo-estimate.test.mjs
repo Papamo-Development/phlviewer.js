@@ -30,3 +30,11 @@ test('each weapon keeps its own count, and knives have none', () => {
   assert.deepEqual(ammo.get('deagle'), { clip: 4, reserve: 35 })
   assert.equal(ammo.get('knife'), null)
 })
+
+test('a shot from an empty magazine counts as a reload the demo missed', () => {
+  const ammo = new AmmoEstimator()
+  ammo.update('ak47', 30, false)
+  assert.deepEqual(ammo.get('ak47'), { clip: 0, reserve: 90 })
+  ammo.update('ak47', 1, false)
+  assert.deepEqual(ammo.get('ak47'), { clip: 29, reserve: 60 })
+})

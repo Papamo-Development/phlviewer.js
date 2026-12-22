@@ -5,7 +5,7 @@ import { buildWorld } from './world.ts'
 import { MuzzleFlashes, sequenceMuzzleFlash } from './muzzle-flash.ts'
 import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
 import { StudioObject } from './studio-object.ts'
-import { ReelAssets, playerModelPath, viewModelCandidates } from './assets.ts'
+import { ReelAssets, viewModelCandidates } from './assets.ts'
 import { advancePlayerPose, createGaitState, type GaitState } from './player-animation.ts'
 import {
   eyeHeight,
@@ -57,6 +57,8 @@ const findSequence = (model: StudioModel, patterns: RegExp[]): number => {
 // grenades (deploy, throw) and custom models, so each action tries several.
 const DRAW_SEQUENCES = [/^draw/i, /^deploy/i, /^select/i]
 const IDLE_SEQUENCES = [/^idle1?$/i, /^idle/i]
+// Shotguns load shell by shell; their first-person reload starts with `start_reload`.
+const RELOAD_SEQUENCES = [/^reload$/i, /^reload/i, /^start_reload$/i]
 const shotSequences = (variant: number): RegExp[] => [
   new RegExp(`^shoot${variant}$`, 'i'),
   /^shoot/i,
@@ -80,6 +82,9 @@ export class ReelScene {
   private readonly viewScene = new THREE.Scene()
   private readonly viewCamera: THREE.PerspectiveCamera
   private readonly players = new Map<number, PlayerVisual>()
+  /** Thrown grenades, dropped weapons and the bomb, by entity index. */
+  private readonly objects = new Map<number, { path: string; studio: StudioObject }>()
+  private readonly pendingObjects = new Set<string>()
   private readonly pending = new Set<string>()
   private viewModel: ViewModelState | null = null
   private lastShot = -Infinity
@@ -148,7 +153,7 @@ export class ReelScene {
   async prepare(sample: ReplayFrameSample, followed: number): Promise<void> {
     const loads: Promise<unknown>[] = []
     for (const player of sample.players) {
-      if (player.model) loads.push(this.ensurePlayer(player))
+      if (player.modelPath) loads.push(this.ensurePlayer(player))
       if (player.weaponModel) loads.push(this.assets.model(player.weaponModel))
       if (player.entityIndex === followed && player.weaponModel) {
         loads.push(
@@ -156,6 +161,7 @@ export class ReelScene {
         )
       }
     }
+    for (const object of sample.objects) loads.push(this.ensureObject(object.entityIndex, object.model))
     loads.push(this.flashes.ready())
     await Promise.all(loads)
   }
@@ -182,8 +188,48 @@ export class ReelScene {
     return pending
   }
 
+  private async ensureObject(entityIndex: number, path: string): Promise<void> {
+    const key = `${entityIndex}:${path}`
+    if (this.objects.get(entityIndex)?.path === path || this.pendingObjects.has(key)) return
+    this.pendingObjects.add(key)
+    try {
+      const instance = await this.assets.instance(path)
+      if (!instance) return
+      const existing = this.objects.get(entityIndex)
+      existing?.studio.group.removeFromParent()
+      existing?.studio.dispose()
+      const studio = new StudioObject(instance.model, instance.textures)
+      studio.setLight(MODEL_LIGHT)
+      // World models hold one pose; grenades spin through their angles, not frames.
+      instance.model.updateVerticesAtFrame(0, 0)
+      studio.commit()
+      studio.group.visible = false
+      this.world.add(studio.group)
+      this.objects.set(entityIndex, { path, studio })
+    } finally {
+      this.pendingObjects.delete(key)
+    }
+  }
+
+  private drawObjects(sample: ReplayFrameSample): void {
+    const seen = new Set<number>()
+    for (const object of sample.objects) {
+      const visual = this.objects.get(object.entityIndex)
+      if (!visual || visual.path !== object.model) continue
+      seen.add(object.entityIndex)
+      const [x, y, z] = object.transform.origin
+      const [pitch, yaw, roll] = object.transform.angles
+      visual.studio.group.position.set(x, y, z)
+      // GoldSrc turns studio models by yaw, then pitch, then roll.
+      visual.studio.group.rotation.set(toRadians(roll), toRadians(pitch), toRadians(yaw), 'ZYX')
+      visual.studio.group.visible = true
+    }
+    for (const [index, visual] of this.objects) if (!seen.has(index)) visual.studio.group.visible = false
+  }
+
   private async ensurePlayer(player: ReplayPlayerFrame): Promise<void> {
-    const path = playerModelPath(player.model)
+    const path = player.modelPath
+    if (!path) return
     const key = `${player.entityIndex}:${path}`
     const existing = this.players.get(player.entityIndex)
     if ((existing && existing.path === path) || this.pending.has(key)) return
@@ -308,7 +354,12 @@ export class ReelScene {
     }
   }
 
-  private updateViewModel(player: ReplayPlayerFrame | undefined, time: number, shot: boolean): void {
+  private updateViewModel(
+    player: ReplayPlayerFrame | undefined,
+    time: number,
+    shot: boolean,
+    reload: boolean
+  ): void {
     const weapon = player?.alive ? player.weaponModel?.toLowerCase() : undefined
     if (weapon && !this.resolvedViewModels.has(weapon)) void this.resolveViewModel(weapon)
     let path = weapon ? (this.resolvedViewModels.get(weapon) ?? null) : null
@@ -345,6 +396,15 @@ export class ReelScene {
       view.startedAt = time
     }
     let flash: ReturnType<typeof sequenceMuzzleFlash> = null
+    // HLTV records no first-person animations: a reload starts when the
+    // player's body starts its reload animation, as the game shows it.
+    if (reload && !shot) {
+      const index = findSequence(model, RELOAD_SEQUENCES)
+      if (RELOAD_SEQUENCES.some((pattern) => pattern.test(model.sequences[index]?.label ?? ''))) {
+        view.sequence = index
+        view.startedAt = time
+      }
+    }
     if (shot) {
       view.shotVariant = (view.shotVariant % 2) + 1
       view.sequence = findSequence(model, shotSequences(view.shotVariant))
@@ -400,8 +460,12 @@ export class ReelScene {
     const sequence = player ? Number(player.entity.sequence) : null
     const visual = this.players.get(followed)
     const label = sequence !== null ? (visual?.model.sequences[sequence]?.label ?? '') : ''
-    const startedShootAnimation =
-      sequence !== null && sequence !== this.lastFollowedSequence && /(^|_)shoot/i.test(label)
+    const startedSequence = sequence !== null && sequence !== this.lastFollowedSequence
+    const startedShootAnimation = startedSequence && /(^|_)shoot/i.test(label)
+    // Crouching mid-reload switches between body reload sequences: only the first starts one.
+    const previous =
+      this.lastFollowedSequence !== null ? (visual?.model.sequences[this.lastFollowedSequence]?.label ?? '') : ''
+    const startedReload = startedSequence && /(^|_)reload/i.test(label) && !/(^|_)reload/i.test(previous)
     this.lastFollowedSequence = sequence
     // A seek back in time starts the shot timer over.
     if (sample.time < this.lastShot) this.lastShot = -Infinity
@@ -411,7 +475,8 @@ export class ReelScene {
     if (shot) this.lastShot = sample.time
     this.flashes.update(sample.time)
     this.drawPlayers(sample, followed, dt)
-    this.updateViewModel(player, sample.time, shot)
+    this.drawObjects(sample)
+    this.updateViewModel(player, sample.time, shot, startedReload)
 
     this.renderer.clear()
     if (this.skyScene.children.length) {
@@ -431,6 +496,7 @@ export class ReelScene {
       visual.studio.dispose()
       visual.weapon?.studio.dispose()
     }
+    for (const object of this.objects.values()) object.studio.dispose()
     for (const attached of this.readyViewAttachments.values()) attached.studio.dispose()
     this.renderer.dispose()
   }

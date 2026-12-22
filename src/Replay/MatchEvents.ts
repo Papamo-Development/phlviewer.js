@@ -76,11 +76,21 @@ export type MatchEvent =
   | ObjectiveEvent
   | KillEvent
 
+/**
+ * The game server's clock (`svc_time`, the AMX Mod X `get_gametime()`) at a
+ * demo time. Data the server logs by game time lines up with the demo through it.
+ */
+export type ServerClockSample = { mapIndex: number; demoTime: number; serverTime: number }
+
 export type ExtractedMatchEvents = {
   players: MatchPlayer[]
   events: MatchEvent[]
   warnings: string[]
+  /** About one sample a second, plus one at every jump of the server clock. */
+  clock?: ServerClockSample[]
 }
+
+const SVC_TIME = 7
 
 const ROUND_RESULTS: Record<string, { winner: MatchTeam; reason: string }> = {
   '#CTs_Win': { winner: 'ct', reason: 'cts-win' },
@@ -161,6 +171,8 @@ export class MatchEventExtractor {
   private lastRoundStartTime = 0
   private deathMessageCount = 0
   private roundStartDeaths = 0
+  private clock: ServerClockSample[] = []
+  private previousClock: ServerClockSample | null = null
 
   observe(frame: any, replayPlayers: any[], mapIndex: number, mapName: string) {
     if (mapIndex !== this.mapIndex) this.startMap(frame, mapIndex, mapName)
@@ -168,6 +180,10 @@ export class MatchEventExtractor {
     if (frame.type >= 2) return
 
     for (const message of frame.data) {
+      if (message.type === SVC_TIME && typeof message.data?.time === 'number') {
+        this.noteClock(frame.time, message.data.time)
+        continue
+      }
       if (message.type < 64) continue
       const name = message.data?.name
       const payload = message.data?.payload as Uint8Array | undefined
@@ -249,8 +265,23 @@ export class MatchEventExtractor {
         teams: [...player.teams]
       })).sort((a, b) => a.ref.localeCompare(b.ref)),
       events: this.events.map((event) => ({ ...event })),
-      warnings
+      warnings,
+      clock: this.clock.map((sample) => ({ ...sample }))
     }
+  }
+
+  private noteClock(demoTime: number, serverTime: number) {
+    const last = this.clock[this.clock.length - 1]
+    const expected = last ? last.serverTime + (demoTime - last.demoTime) : serverTime
+    // A pause or map change moves the server clock apart from the demo's: keep
+    // a sample on both sides of the jump, and about one a second otherwise.
+    const jumped = Math.abs(serverTime - expected) > 0.25 || last?.mapIndex !== this.mapIndex
+    if (!last || jumped || demoTime - last.demoTime >= 1) {
+      if (jumped && last && this.previousClock && this.previousClock.demoTime > last.demoTime)
+        this.clock.push(this.previousClock)
+      this.clock.push({ mapIndex: this.mapIndex, demoTime, serverTime })
+    }
+    this.previousClock = { mapIndex: this.mapIndex, demoTime, serverTime }
   }
 
   private startMap(frame: any, mapIndex: number, mapName: string) {

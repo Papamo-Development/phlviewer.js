@@ -23,6 +23,9 @@ export declare class ReelScene {
     private readonly viewScene;
     private readonly viewCamera;
     private readonly players;
+    /** Thrown grenades, dropped weapons and the bomb, by entity index. */
+    private readonly objects;
+    private readonly pendingObjects;
     private readonly pending;
     private viewModel;
     private lastShot;
@@ -47,6 +50,8 @@ export declare class ReelScene {
     prepare(sample: ReplayFrameSample, followed: number): Promise<void>;
     /** Finds the first-person model for a weapon model, trying each candidate in order. */
     resolveViewModel(weaponModel: string): Promise<string | null>;
+    private ensureObject;
+    private drawObjects;
     private ensurePlayer;
     private viewAttachment;
     private attach;

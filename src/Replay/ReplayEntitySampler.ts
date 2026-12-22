@@ -33,10 +33,32 @@ type TransformSnapshot = {
   transforms: Array<EntityTransform | undefined>
 }
 
-const capturePlayerTransforms = (entities: any[], maxPlayers: number) => {
+// entity_state_t.effects bit for entities the client must not draw.
+const EF_NODRAW = 128
+// Every map entity would cost a transform per snapshot; only objects with a
+// model of their own are followed, and only this many of them.
+const MAXIMUM_OBJECTS = 256
+
+/**
+ * Transforms of the players, then of the world objects whose model index is
+ * in `objectModels` (thrown grenades, dropped weapons, the bomb) at their own
+ * entity indices above the players.
+ */
+const capturePlayerTransforms = (entities: any[], maxPlayers: number, objectModels?: ReadonlySet<number>) => {
   const transforms: Array<EntityTransform | undefined> = []
   for (let entityIndex = 1; entityIndex <= Math.min(MAXIMUM_PLAYERS, maxPlayers); entityIndex++) {
     transforms[entityIndex] = readEntityTransform(entities[entityIndex]) ?? undefined
+  }
+  if (objectModels?.size) {
+    let objects = 0
+    for (let entityIndex = maxPlayers + 1; entityIndex < entities.length && objects < MAXIMUM_OBJECTS; entityIndex++) {
+      const entity = entities[entityIndex]
+      if (!entity || !objectModels.has(entity.modelindex) || (Number(entity.effects) & EF_NODRAW) !== 0) continue
+      const transform = readEntityTransform(entity)
+      if (!transform) continue
+      transforms[entityIndex] = transform
+      objects++
+    }
   }
   return transforms
 }
@@ -60,9 +82,15 @@ export const interpolatePlayerTransforms = (
   const fraction = duration > 0 ? Math.min(1, Math.max(0, (time - from.time) / duration)) : 1
   const transforms: Array<EntityTransform | undefined> = []
 
-  for (let entityIndex = 1; entityIndex <= MAXIMUM_PLAYERS; entityIndex++) {
+  const last = Math.max(MAXIMUM_PLAYERS, from.transforms.length - 1, to.transforms.length - 1)
+  for (let entityIndex = 1; entityIndex <= last; entityIndex++) {
     const previous = from.transforms[entityIndex]
     const next = to.transforms[entityIndex]
+    // An object that appears or disappears between snapshots shows only once it exists.
+    if (entityIndex > MAXIMUM_PLAYERS && (!previous || !next)) {
+      transforms[entityIndex] = fraction < 1 ? previous : next
+      continue
+    }
     if (previous && next && from.mapIndex === to.mapIndex && canInterpolate(previous, next)) {
       transforms[entityIndex] = interpolateEntityTransform(previous, next, fraction)
     } else {
@@ -84,7 +112,9 @@ export class ReplayEntitySampler {
     frames: ReplayEntityFrameSource,
     state: ReplayEntityState,
     initialTime: number,
-    initialMapIndex: number
+    initialMapIndex: number,
+    /** Per map, the model indices of world objects to follow besides the players. */
+    private readonly objectModels: ReadonlyArray<ReadonlySet<number>> = []
   ) {
     this.maps = maps
     this.frames = frames
@@ -92,7 +122,7 @@ export class ReplayEntitySampler {
     this.previous = {
       time: initialTime,
       mapIndex: initialMapIndex,
-      transforms: capturePlayerTransforms(state.entities, state.maxPlayers)
+      transforms: capturePlayerTransforms(state.entities, state.maxPlayers, objectModels[initialMapIndex])
     }
   }
 
@@ -120,7 +150,7 @@ export class ReplayEntitySampler {
       this.next = {
         time: result.frame.time,
         mapIndex: result.mapIndex,
-        transforms: capturePlayerTransforms(this.state.entities, this.state.maxPlayers)
+        transforms: capturePlayerTransforms(this.state.entities, this.state.maxPlayers, this.objectModels[result.mapIndex])
       }
       return true
     }

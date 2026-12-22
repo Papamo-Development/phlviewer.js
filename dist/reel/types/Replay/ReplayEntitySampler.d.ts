@@ -22,12 +22,16 @@ type TransformSnapshot = {
 };
 export declare const interpolatePlayerTransforms: (from: TransformSnapshot, to: TransformSnapshot, time: number) => (EntityTransform | undefined)[];
 export declare class ReplayEntitySampler {
+    /** Per map, the model indices of world objects to follow besides the players. */
+    private readonly objectModels;
     private maps;
     private frames;
     private state;
     private previous;
     private next;
-    constructor(maps: ReplayEntityMap[], frames: ReplayEntityFrameSource, state: ReplayEntityState, initialTime: number, initialMapIndex: number);
+    constructor(maps: ReplayEntityMap[], frames: ReplayEntityFrameSource, state: ReplayEntityState, initialTime: number, initialMapIndex: number, 
+    /** Per map, the model indices of world objects to follow besides the players. */
+    objectModels?: ReadonlyArray<ReadonlySet<number>>);
     sample(time: number): (EntityTransform | undefined)[];
     private readNextSnapshot;
 }

@@ -85,8 +85,8 @@ export const spatialize = (
 }
 
 export const teamOfModel = (model: string): 'ct' | 'terrorist' | null => {
-  if (/^(?:urban|gsg9|gign|sas|vip|spetsnaz)$/i.test(model)) return 'ct'
-  if (/^(?:terror|leet|arctic|guerilla|militia)$/i.test(model)) return 'terrorist'
+  if (/^(?:urban|gsg9|gign|sas|vip|spetsnaz|player_ct)$/i.test(model)) return 'ct'
+  if (/^(?:terror|leet|arctic|guerilla|militia|player_t)$/i.test(model)) return 'terrorist'
   return null
 }
 

@@ -4,8 +4,14 @@ import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts';
 export type ReplayPlayerFrame = {
     entityIndex: number;
     name: string;
-    /** Player model name from userinfo, such as `gign`. */
+    /**
+     * Player model name, such as `gign`: from userinfo, or else from the
+     * entity's model folder. 1.6 Competitive characters, which the server sets
+     * on the entity and not in userinfo, give `player_ct` or `player_t`.
+     */
     model: string;
+    /** The body model's path, such as `models/player/gign/gign.mdl`; null when unknown. */
+    modelPath: string | null;
     transform: EntityTransform;
     /** Raw entity state: sequence, frame, gaitsequence, weaponmodel, solid, usehull… */
     entity: any;
@@ -48,9 +54,18 @@ export type ReplaySoundMessage = {
     entityIndex: number;
     pitch: number;
 };
+/** A world object with a model of its own: a thrown grenade, a dropped weapon, the bomb. */
+export type ReplayObjectFrame = {
+    entityIndex: number;
+    /** Its model path, such as `models/w_hegrenade.mdl`. */
+    model: string;
+    transform: EntityTransform;
+    entity: any;
+};
 export type ReplayFrameSample = {
     time: number;
     players: ReplayPlayerFrame[];
+    objects: ReplayObjectFrame[];
     /** Entity indices that fired a weapon since the previous sample. */
     shooters: number[];
     /** The weapon events behind `shooters`. */

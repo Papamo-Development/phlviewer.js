@@ -10,6 +10,8 @@ import {
 } from './highlight-picker.ts'
 import { ReelAssets, viewModelMap, type GameFileSource } from './assets.ts'
 import { englishReelText, type ReelText } from './text.ts'
+import { END_CARD_SECONDS, drawEndCard, type EndCard } from './end-card.ts'
+import { serverHudOverrides, type ServerHudRow } from './server-hud.ts'
 import { mapWadNames, parseMap } from './world.ts'
 import { SKY_SIDES, buildSky, skyImagePaths } from './sky.ts'
 import { loadKillIcons, type KillIcons } from './kill-icons.ts'
@@ -42,6 +44,11 @@ export type HighlightReelOptions = {
    * and ammo is estimated from shots and reloads.
    */
   hudOverrides?: (demoTime: number) => HudOverrides | null
+  /**
+   * The match server's money and armor log, matched to the demo through the
+   * server clock it records. Used when `hudOverrides` is not given.
+   */
+  serverHud?: ServerHudRow[]
   demo: ArrayBuffer
   files: GameFileSource
   /** Output size in pixels. Use 1920x1080 for landscape or 1080x1920 for phone video. */
@@ -59,6 +66,8 @@ export type HighlightReelOptions = {
   viewModels?: Record<string, string>
   /** Wording for clip titles and the timeline; English by default. */
   text?: ReelText
+  /** A closing card after the highlights: a logo with the player's name. */
+  endCard?: EndCard
 }
 
 export type ReelClip = HighlightClip & {
@@ -80,7 +89,13 @@ const WARM_UP_STEP = 1 / 30
 export class HighlightReel {
   readonly canvas: HTMLCanvasElement
   readonly clips: ReelClip[]
-  readonly duration: number
+  /** The reel's length: the clips, then the end card when there is one. */
+  duration: number
+  /** Where the clips end and the end card starts, in reel seconds. */
+  readonly clipsLength: number
+  private endCard: EndCard | null = null
+  /** The reel's last frame, behind the end card. */
+  private endBackground: HTMLCanvasElement | null = null
   readonly player: string
   readonly playerName: string
   readonly missingTextures: string[]
@@ -134,7 +149,8 @@ export class HighlightReel {
     this.canvas = init.canvas
     this.context = init.canvas.getContext('2d') as CanvasRenderingContext2D
     this.clips = init.clips
-    this.duration = init.clips.reduce((sum, clip) => sum + clip.endTime - clip.startTime, 0)
+    this.clipsLength = init.clips.reduce((sum, clip) => sum + clip.endTime - clip.startTime, 0)
+    this.duration = this.clipsLength
     this.player = init.player
     this.playerName = init.playerName
     this.followed = init.followed
@@ -202,7 +218,7 @@ export class HighlightReel {
     scene.setSky(buildSky(skyImages))
     if (!bsp) console.warn('[reel] map not found:', mapPath)
 
-    return new HighlightReel({
+    const reel = new HighlightReel({
       session,
       scene,
       glCanvas,
@@ -218,10 +234,14 @@ export class HighlightReel {
       roundLabels,
       text: options.text ?? englishReelText,
       highlightInput,
-      hudOverrides: options.hudOverrides ?? null,
+      hudOverrides:
+        options.hudOverrides ??
+        (options.serverHud ? serverHudOverrides(options.serverHud, session.matchEvents.clock ?? [], slot) : null),
       assets,
       watermark: options.watermark ?? '1.6 Competitive'
     })
+    if (options.endCard) reel.setEndCard(options.endCard)
+    return reel
   }
 
   /**
@@ -257,6 +277,12 @@ export class HighlightReel {
       console.warn('[reel] audio failed', error)
       return null
     })
+  }
+
+  /** Sets or replaces the closing card, such as once a community logo has loaded; null removes it. */
+  setEndCard(card: EndCard | null): void {
+    this.endCard = card && this.clips.length ? card : null
+    this.duration = this.clipsLength + (this.endCard ? Math.max(2.5, this.endCard.seconds ?? END_CARD_SECONDS) : 0)
   }
 
   /** The demo's length in seconds. */
@@ -330,6 +356,20 @@ export class HighlightReel {
   /** Draws the reel at `reelTime`. Calls must move forward except to restart a clip. */
   async drawAt(reelTime: number): Promise<void> {
     if (!this.clips.length) return this.drawDemoTime(reelTime)
+    if (this.endCard && reelTime >= this.clipsLength) {
+      if (!this.endBackground) {
+        const last = this.clips[this.clips.length - 1]
+        await this.render(last.endTime, this.clips.length - 1, last.startTime, last.round)
+        const copy = document.createElement('canvas')
+        copy.width = this.canvas.width
+        copy.height = this.canvas.height
+        copy.getContext('2d')!.drawImage(this.canvas, 0, 0)
+        this.endBackground = copy
+      }
+      const { width, height } = this.canvas
+      drawEndCard(this.context, width, height, this.endCard, reelTime - this.clipsLength, this.endBackground)
+      return
+    }
     const { index, demoTime } = this.locate(reelTime)
     await this.render(demoTime, index, this.clips[index].startTime, this.clips[index].round)
   }

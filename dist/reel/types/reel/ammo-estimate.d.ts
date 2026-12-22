@@ -11,6 +11,7 @@ export declare class AmmoEstimator {
     private reloading;
     /** Feeds one sample: the held weapon, shots fired since the last sample, and whether a reload animation plays. */
     update(weapon: string | null, shots: number, reloading: boolean): void;
+    private refill;
     get(weapon: string | null): AmmoCount | null;
     private ensure;
 }

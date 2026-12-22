@@ -60,10 +60,21 @@ export type KillEvent = MatchEventBase & {
     world: boolean;
 };
 export type MatchEvent = MapStartEvent | PlayerUpdateEvent | RoundStartEvent | RoundEndEvent | ObjectiveEvent | KillEvent;
+/**
+ * The game server's clock (`svc_time`, the AMX Mod X `get_gametime()`) at a
+ * demo time. Data the server logs by game time lines up with the demo through it.
+ */
+export type ServerClockSample = {
+    mapIndex: number;
+    demoTime: number;
+    serverTime: number;
+};
 export type ExtractedMatchEvents = {
     players: MatchPlayer[];
     events: MatchEvent[];
     warnings: string[];
+    /** About one sample a second, plus one at every jump of the server clock. */
+    clock?: ServerClockSample[];
 };
 export declare class MatchEventExtractor {
     private events;
@@ -78,8 +89,11 @@ export declare class MatchEventExtractor {
     private lastRoundStartTime;
     private deathMessageCount;
     private roundStartDeaths;
+    private clock;
+    private previousClock;
     observe(frame: any, replayPlayers: any[], mapIndex: number, mapName: string): void;
     finish(): ExtractedMatchEvents;
+    private noteClock;
     private startMap;
     private startRound;
     private ensureRound;

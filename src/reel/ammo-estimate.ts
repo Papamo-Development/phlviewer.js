@@ -27,14 +27,25 @@ export class AmmoEstimator {
   /** Feeds one sample: the held weapon, shots fired since the last sample, and whether a reload animation plays. */
   update(weapon: string | null, shots: number, reloading: boolean): void {
     const ammo = weapon ? this.ensure(weapon) : null
-    if (ammo) ammo.clip = Math.max(0, ammo.clip - shots)
+    if (ammo && weapon) {
+      for (let shot = 0; shot < shots; shot++) {
+        // No gun fires from an empty magazine: a shot at zero means a reload
+        // the demo did not show, so refill from the reserve first.
+        if (ammo.clip === 0) this.refill(weapon, ammo)
+        ammo.clip = Math.max(0, ammo.clip - 1)
+      }
+    }
     if (this.reloading && !reloading && ammo && weapon) {
-      const [magazine] = WEAPON_AMMO[weapon]
-      const taken = Math.min(magazine - ammo.clip, ammo.reserve)
-      ammo.clip += taken
-      ammo.reserve -= taken
+      this.refill(weapon, ammo)
     }
     this.reloading = reloading
+  }
+
+  private refill(weapon: string, ammo: AmmoCount): void {
+    const [magazine] = WEAPON_AMMO[weapon]
+    const taken = Math.min(magazine - ammo.clip, ammo.reserve)
+    ammo.clip += taken
+    ammo.reserve -= taken
   }
 
   get(weapon: string | null): AmmoCount | null {

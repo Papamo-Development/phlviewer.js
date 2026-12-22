@@ -30,6 +30,12 @@ export declare class ReelAssets {
 }
 export declare const playerModelPath: (model: string) => string;
 /**
+ * The model name for a body model path: `models/player/gign/gign.mdl` →
+ * `gign`, and a 1.6 Competitive character such as
+ * `models/16competitive/player_ct/<hash>/p.mdl` → `player_ct`.
+ */
+export declare const playerModelName: (path: string) => string;
+/**
  * Candidate first-person models for a third-person weapon model, best first:
  * an explicit mapping (skins and custom weapons, whose `v_` file lives in
  * another content-addressed folder), the stock rule `models/p_ak47.mdl` →

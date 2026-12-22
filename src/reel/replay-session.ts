@@ -7,6 +7,7 @@ import type { EntityTransform } from '../Replay/EntityTransform.ts'
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts'
 import { resolveWeaponEventEntityIndex } from '../Replay/WeaponEffects.ts'
 import { getSpectatorEyeHeight } from '../PlayerView.ts'
+import { playerModelName, playerModelPath } from './assets.ts'
 
 
 type ParsedReplay = {
@@ -20,8 +21,14 @@ type ParsedReplay = {
 export type ReplayPlayerFrame = {
   entityIndex: number
   name: string
-  /** Player model name from userinfo, such as `gign`. */
+  /**
+   * Player model name, such as `gign`: from userinfo, or else from the
+   * entity's model folder. 1.6 Competitive characters, which the server sets
+   * on the entity and not in userinfo, give `player_ct` or `player_t`.
+   */
   model: string
+  /** The body model's path, such as `models/player/gign/gign.mdl`; null when unknown. */
+  modelPath: string | null
   transform: EntityTransform
   /** Raw entity state: sequence, frame, gaitsequence, weaponmodel, solid, usehull… */
   entity: any
@@ -58,9 +65,22 @@ export type ReplaySoundMessage =
   | { kind: 'local'; time: number; name: string; volume: number }
   | { kind: 'sentence'; time: number; sentence: string; entityIndex: number; pitch: number }
 
+/** A world object with a model of its own: a thrown grenade, a dropped weapon, the bomb. */
+export type ReplayObjectFrame = {
+  entityIndex: number
+  /** Its model path, such as `models/w_hegrenade.mdl`. */
+  model: string
+  transform: EntityTransform
+  entity: any
+}
+
+/** World models drawn besides the players: `models/w_*.mdl`, as the game names them. */
+const OBJECT_MODEL = /^models\/w_[a-z0-9_.-]+\.mdl$/
+
 export type ReplayFrameSample = {
   time: number
   players: ReplayPlayerFrame[]
+  objects: ReplayObjectFrame[]
   /** Entity indices that fired a weapon since the previous sample. */
   shooters: number[]
   /** The weapon events behind `shooters`. */
@@ -228,7 +248,12 @@ export class ReplaySession {
     )
     cursor.seek({ mapIndex, chunkIndex, offset: reader.tell() })
     this.state = state
-    this.sampler = new ReplayEntitySampler(maps, cursor, state, time, mapIndex)
+    const objectModels = maps.map((map: any) => new Set<number>(
+      (map.resources?.models ?? [])
+        .filter((model: any) => OBJECT_MODEL.test(String(model.name ?? '').replace(/\\/g, '/').toLowerCase()))
+        .map((model: any) => model.index)
+    ))
+    this.sampler = new ReplayEntitySampler(maps, cursor, state, time, mapIndex, objectModels)
     this.seenWeaponEvents = state.weaponEvents.length
   }
 
@@ -259,10 +284,16 @@ export class ReplaySession {
       const weaponModel =
         this.resources.models.find((model: any) => model.index === entity.weaponmodel)?.name ??
         null
+      const entityModel = String(
+        this.resources.models.find((model: any) => model.index === entity.modelindex)?.name ?? ''
+      ).replace(/\\/g, '/').toLowerCase()
+      const bodyModel = /^models\/.+\.mdl$/.test(entityModel) ? entityModel : null
+      const infoModel = String(info.model ?? '').toLowerCase()
       players.push({
         entityIndex: index,
         name: String(info.name ?? ''),
-        model: String(info.model ?? ''),
+        model: infoModel || (bodyModel ? playerModelName(bodyModel) : ''),
+        modelPath: bodyModel ?? (infoModel ? playerModelPath(infoModel) : null),
         transform,
         entity,
         weaponModel,
@@ -271,9 +302,21 @@ export class ReplaySession {
       })
     }
 
+    const objects: ReplayObjectFrame[] = []
+    for (let index = state.maxPlayers + 1; index < transforms.length; index++) {
+      const transform = transforms[index]
+      const entity = state.entities[index]
+      if (!transform || !entity) continue
+      const model = String(
+        this.resources.models.find((candidate: any) => candidate.index === entity.modelindex)?.name ?? ''
+      ).replace(/\\/g, '/').toLowerCase()
+      if (OBJECT_MODEL.test(model)) objects.push({ entityIndex: index, model, transform, entity })
+    }
+
     return {
       time,
       players,
+      objects,
       shooters: [...shooters],
       shots,
       deathNotices: state.deathNotices.filter((notice) => notice.expiresAt >= time),
