@@ -1,6 +1,7 @@
 import type { TimelineData, TimelineMarker, TimelineMarkerKind } from './timeline-data.ts'
 import { killIconName, type KillIcons } from './kill-icons.ts'
 import { tinted } from './game-hud.ts'
+import { englishReelText, type ReelText } from './text.ts'
 
 const WINNER_COLOR = { ct: '#3d7fd9', terrorist: '#d9822b' } as const
 const UNDECIDED_COLOR = '#4a4f57'
@@ -76,7 +77,8 @@ export class TimelineView {
     private readonly onSeek: (demoTime: number) => void,
     private readonly onSection: (section: TimelineSection | null) => void = () => {},
     /** Kill feed sprites from `loadKillIcons`; without them kills and deaths are ticks. */
-    private readonly icons: KillIcons = new Map()
+    private readonly icons: KillIcons = new Map(),
+    private readonly text: ReelText = englishReelText
   ) {
     this.view = { start: 0, end: data.length }
     this.element = document.createElement('div')
@@ -150,13 +152,13 @@ export class TimelineView {
       const last = rounds.length - 1 - [...rounds].reverse().findIndex((round) => round.start < this.section!.end - 0.05)
       if (index >= first && index <= last) return
       if (index !== first - 1 && index !== last + 1) {
-        this.flash('Shift+click adds only the round next to the section', x)
+        this.flash(this.text.shiftClickAdjacent, x)
         return
       }
       const start = Math.min(this.section.start, rounds[index].start)
       const end = Math.max(this.section.end, rounds[index].end)
       if (end - start > MAX_SECTION + 0.05) {
-        this.flash(`Can't add: the section would be ${formatLength(end - start)}, over the 5 minute limit`, x)
+        this.flash(this.text.sectionTooLong(formatLength(end - start)), x)
         return
       }
       this.section = { start, end }
@@ -285,7 +287,7 @@ export class TimelineView {
     let text = ''
     if (this.drag?.moved && this.section) {
       const seconds = this.section.end - this.section.start
-      text = `Section ${seconds.toFixed(1)} s${seconds >= MAX_SECTION - 0.05 ? ' (5 minutes max)' : ''}`
+      text = this.text.sectionTooltip(`${seconds.toFixed(1)} s`, seconds >= MAX_SECTION - 0.05)
       this.tooltip.textContent = text
       this.tooltip.style.left = `${Math.min(Math.max(x, 60), this.width - 60)}px`
       this.tooltip.style.display = 'block'
@@ -309,11 +311,11 @@ export class TimelineView {
         (candidate) => time >= candidate.start - slack && time <= candidate.end + slack
       )
       if (round) {
-        const winner = round.winner === 'ct' ? 'CT win' : round.winner === 'terrorist' ? 'T win' : 'no winner'
-        text = `Round ${round.label} · ${winner}`
+        const winner = round.winner === 'ct' ? this.text.ctWin : round.winner === 'terrorist' ? this.text.tWin : this.text.noWinner
+        text = this.text.roundTooltip(round.label, winner)
       }
-      if (clip) text = `${text ? `${text} · ` : ''}Highlight ${clip.index}: ${clip.title}`
-      if (text) text += clip ? ' · click to select the clip' : ' · click to select, Shift+click to add'
+      if (clip) text = `${text ? `${text} · ` : ''}${this.text.highlightTooltip(clip.index, clip.title)}`
+      if (text) text += ` · ${clip ? this.text.clickClip : this.text.clickRound}`
     }
     if (!text) {
       this.tooltip.style.display = 'none'

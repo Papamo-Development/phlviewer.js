@@ -1,0 +1,114 @@
+import type { ReplayState } from '../Replay/ReplayState.ts';
+import type { EntityTransform } from '../Replay/EntityTransform.ts';
+import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts';
+export type ReplayPlayerFrame = {
+    entityIndex: number;
+    name: string;
+    /** Player model name from userinfo, such as `gign`. */
+    model: string;
+    transform: EntityTransform;
+    /** Raw entity state: sequence, frame, gaitsequence, weaponmodel, solid, usehull… */
+    entity: any;
+    /** Third-person weapon model path, such as `models/p_ak47.mdl`. */
+    weaponModel: string | null;
+    alive: boolean;
+};
+/** A weapon event: the client plays the shot sound and effects from it. */
+export type ReplayShot = {
+    entityIndex: number;
+    /** Event script name, such as `ak47` for `events/ak47.sc`. */
+    weapon: string;
+    /** Event parameters: bparam1, bparam2, iparam1… */
+    args: Record<string, any>;
+};
+/** A sound the server sent, or a sound command; times are demo times. */
+export type ReplaySoundMessage = {
+    kind: 'sound';
+    time: number;
+    /** Path below `sound/`, such as `player/pl_step1.wav`. */
+    name: string;
+    volume: number;
+    attenuation: number;
+    channel: number;
+    entityIndex: number;
+    origin: [number, number, number];
+    pitch: number;
+    stop: boolean;
+}
+/** `play`/`spk` commands and SendAudio radio sentences, heard by everyone. */
+ | {
+    kind: 'local';
+    time: number;
+    name: string;
+    volume: number;
+} | {
+    kind: 'sentence';
+    time: number;
+    sentence: string;
+    entityIndex: number;
+    pitch: number;
+};
+export type ReplayFrameSample = {
+    time: number;
+    players: ReplayPlayerFrame[];
+    /** Entity indices that fired a weapon since the previous sample. */
+    shooters: number[];
+    /** The weapon events behind `shooters`. */
+    shots: ReplayShot[];
+    deathNotices: ReplayState['deathNotices'];
+    hud: {
+        /** Health by player index; players with no message yet are missing. */
+        health: Record<number, number>;
+        scores: {
+            ct: number;
+            terrorist: number;
+        };
+        /** Seconds left on the round (or freeze time) clock; null before the first. */
+        roundTimeLeft: number | null;
+        bombPlanted: boolean;
+    };
+};
+/**
+ * GoldSrc stores a player's view pitch in the entity as pitch / -3, as an
+ * angle in 0-360. Wrap it to ±180 first: 359.6 means -0.4, not a full turn.
+ */
+export declare const viewPitchFromEntity: (networkPitch: number) => number;
+export declare const eyeHeight: (entity: any) => number;
+/**
+ * Plays a parsed demo forward in time. Seeking restores the nearest ten-second
+ * chunk snapshot and replays frames up to the target, so a clip can start
+ * anywhere without decoding the whole match again.
+ */
+export declare class ReplaySession {
+    readonly mapName: string;
+    readonly length: number;
+    readonly matchEvents: ExtractedMatchEvents;
+    private readonly parsed;
+    private state;
+    private sampler;
+    private mapIndex;
+    private seenWeaponEvents;
+    /**
+     * User message definitions for decoding. Object.assign keeps the named
+     * `maxPlayers` and `isHltv` entries that an array spread would drop.
+     */
+    private readonly customMessages;
+    private soundRecorder;
+    private constructor();
+    static fromBuffer(buffer: ArrayBuffer): ReplaySession;
+    private get resources();
+    private decode;
+    /**
+     * Collects sound messages from every frame decoded until `stop()` is
+     * called; `messages` grows as frames decode. Frames decode a little ahead
+     * of `sample()`, so take them by time.
+     */
+    recordSounds(): {
+        messages: readonly ReplaySoundMessage[];
+        stop: () => void;
+    };
+    private collectSounds;
+    seek(time: number): void;
+    /** Samples the replay at `time`; times must not go backwards without a seek. */
+    sample(time: number): ReplayFrameSample;
+}

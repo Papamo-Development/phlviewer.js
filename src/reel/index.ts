@@ -1,5 +1,9 @@
 export { HighlightReel, type HighlightReelOptions, type ReelClip } from './highlight-reel.ts'
-export { httpGameFiles, type GameFileSource } from './assets.ts'
+export { chainGameFiles, httpGameFiles, type GameFileSource } from './assets.ts'
+export { ReelPlayer, type ReelPlayerState, type ReelPosition, type ReelSection } from './reel-player.ts'
+export { TimelineView } from './timeline-view.ts'
+export { englishReelText, type ReelText } from './text.ts'
+export type { HighlightTag } from './highlight-picker.ts'
 export {
   findHighlightCandidates,
   pickMatchMvp,

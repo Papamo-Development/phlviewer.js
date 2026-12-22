@@ -19,12 +19,17 @@
     ".": {
       "import": "./dist/hlviewer.js",
       "require": "./dist/hlviewer.min.js"
+    },
+    "./reel": {
+      "types": "./dist/reel/types/reel/index.d.ts",
+      "import": "./dist/reel/reel.js"
     }
   },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "build:reel": "vite build --config vite.reel.config.ts && tsc -p tsconfig.reel.json"
   },
   "repository": {
     "type": "git",

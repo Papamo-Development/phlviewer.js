@@ -1,6 +1,10 @@
 .vscode/
 .awcache/
 node_modules/
-dist/
+# dist/ (see below)
 res/
 TODO
+# The reel bundle is committed so apps can install it from GitHub without building.
+!dist/
+dist/*
+!dist/reel/

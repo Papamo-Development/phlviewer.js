@@ -107,3 +107,17 @@ export const viewModelMap = (entries: Record<string, string> = {}): Map<string, 
       view.replace(/\\/g, '/').toLowerCase()
     ])
   )
+
+/**
+ * Tries each source in order and returns the first file found: the player's
+ * own game folder first, then the service's server for what it lacks.
+ */
+export const chainGameFiles =
+  (...sources: GameFileSource[]): GameFileSource =>
+  async (path) => {
+    for (const source of sources) {
+      const file = await source(path).catch(() => null)
+      if (file) return file
+    }
+    return null
+  }

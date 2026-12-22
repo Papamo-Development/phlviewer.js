@@ -1,0 +1,59 @@
+import * as THREE from 'three';
+import type { Bsp } from '../Bsp.ts';
+import { ReelAssets } from './assets.ts';
+import { type ReplayFrameSample } from './replay-session.ts';
+/**
+ * GoldSrc draws a 90 degree horizontal field of view at 4:3. Keeping that
+ * vertical angle for every output shape shows more to the sides in 16:9 and
+ * keeps a 9:16 phone video from zooming in.
+ */
+export declare const VERTICAL_FOV: number;
+/**
+ * Draws a replay sample from a followed player's eyes: the lightmapped world,
+ * every other player with their weapon, and the followed player's view model
+ * on top. It owns no timing; callers sample the replay and pass the result.
+ */
+export declare class ReelScene {
+    readonly renderer: THREE.WebGLRenderer;
+    private readonly assets;
+    private readonly world;
+    private readonly camera;
+    private readonly skyScene;
+    private readonly skyCamera;
+    private readonly viewScene;
+    private readonly viewCamera;
+    private readonly players;
+    private readonly pending;
+    private viewModel;
+    private lastShot;
+    private lastFollowedSequence;
+    private readonly flashes;
+    private readonly viewModelMap;
+    /** Resolved first-person model per weapon model; null when none exists. */
+    private readonly viewModelPaths;
+    private readonly resolvedViewModels;
+    /** One instance per first-person model, so switching weapons back is immediate. */
+    private readonly viewAttachments;
+    private readonly readyViewAttachments;
+    constructor(canvas: HTMLCanvasElement | OffscreenCanvas, width: number, height: number, assets: ReelAssets, viewModels?: ReadonlyMap<string, string>);
+    resize(width: number, height: number): void;
+    /** The label of a player's model sequence, or '' before the model has loaded. */
+    sequenceLabel(entityIndex: number, sequence: number): string;
+    /** Sets the sky box drawn behind the world, from `buildSky`. */
+    setSky(sky: THREE.Group | null): void;
+    /** Builds the map; returns texture names no WAD provided. */
+    setMap(bsp: Bsp, wads: ArrayBuffer[]): string[];
+    /** Loads every model the sample needs. Draw calls before it finish skip what is missing. */
+    prepare(sample: ReplayFrameSample, followed: number): Promise<void>;
+    /** Finds the first-person model for a weapon model, trying each candidate in order. */
+    resolveViewModel(weaponModel: string): Promise<string | null>;
+    private ensurePlayer;
+    private viewAttachment;
+    private attach;
+    private updateWeapon;
+    private drawPlayers;
+    private updateViewModel;
+    /** Draws the sample as seen by entity `followed`. `dt` is the time since the last draw. */
+    render(sample: ReplayFrameSample, followed: number, dt: number): void;
+    dispose(): void;
+}

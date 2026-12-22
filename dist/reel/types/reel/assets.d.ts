@@ -1,0 +1,46 @@
+import { StudioModel, type StudioTexture } from '../Parsers/StudioModel.ts';
+/**
+ * Fetches game files by their path inside the game, such as
+ * `models/player/gign/gign.mdl`. Returns null when the file does not exist.
+ */
+export type GameFileSource = (path: string) => Promise<ArrayBuffer | null>;
+/**
+ * Looks a path up under each root in order, the way the engine searches
+ * `cstrike` before `valve`. Roots are URLs ending without a slash.
+ */
+export declare const httpGameFiles: (roots: string[]) => GameFileSource;
+export type LoadedStudioModel = {
+    buffer: ArrayBuffer;
+    /** Textures from the model, or from its companion `T.mdl` when it has none. */
+    textures: StudioTexture[];
+};
+/** Caches game files and parsed models for one reel. */
+export declare class ReelAssets {
+    private readonly source;
+    private readonly files;
+    private readonly models;
+    constructor(source: GameFileSource);
+    file(path: string): Promise<ArrayBuffer | null>;
+    model(path: string): Promise<LoadedStudioModel | null>;
+    /** A fresh posable instance; each drawn entity needs its own. */
+    instance(path: string): Promise<{
+        model: StudioModel;
+        textures: StudioTexture[];
+    } | null>;
+}
+export declare const playerModelPath: (model: string) => string;
+/**
+ * Candidate first-person models for a third-person weapon model, best first:
+ * an explicit mapping (skins and custom weapons, whose `v_` file lives in
+ * another content-addressed folder), the stock rule `models/p_ak47.mdl` →
+ * `models/v_ak47.mdl`, and a `v_` file in the same folder (`…/p.mdl` →
+ * `…/v.mdl`, `…/p_x.mdl` → `…/v_x.mdl`).
+ */
+export declare const viewModelCandidates: (weaponModel: string, explicit?: ReadonlyMap<string, string>) => string[];
+/** Normalises a `p_` → `v_` mapping such as one from a match sidecar file. */
+export declare const viewModelMap: (entries?: Record<string, string>) => Map<string, string>;
+/**
+ * Tries each source in order and returns the first file found: the player's
+ * own game folder first, then the service's server for what it lacks.
+ */
+export declare const chainGameFiles: (...sources: GameFileSource[]) => GameFileSource;

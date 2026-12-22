@@ -1,4 +1,5 @@
 import type { HighlightInput, HighlightTeam } from './highlight-picker.ts'
+import { englishReelText, type ReelText } from './text.ts'
 
 export type TimelineRound = {
   /** The parser's round number. */
@@ -60,12 +61,6 @@ export const countRounds = (input: HighlightInput): TimelineRound[] => {
     }))
 }
 
-const OBJECTIVE_TEXT: Record<TimelineObjective['objective'], string> = {
-  'bomb-planted': 'Bomb planted',
-  'bomb-defused': 'Bomb defused',
-  'bomb-exploded': 'Bomb exploded'
-}
-
 /**
  * Builds the match timeline: rounds coloured by winner, the followed player's
  * kills and deaths, bomb events, and the reel's clips.
@@ -77,30 +72,32 @@ export const buildTimeline = (options: {
   player: string | null
   nameOf: (ref: string) => string
   highlights?: TimelineHighlight[]
+  text?: ReelText
 }): TimelineData => {
+  const t = options.text ?? englishReelText
   const rounds = countRounds(options.input)
   const labels = new Map(rounds.map((round) => [round.round, round.label]))
-  const prefix = (round: number) => (labels.has(round) ? `Round ${labels.get(round)} · ` : '')
+  const prefix = (round: number) => (labels.has(round) ? t.roundPrefix(labels.get(round)!) : '')
 
   const markers: TimelineMarker[] = []
   for (const kill of options.input.kills) {
     if (!options.player) break
-    const detail = `${kill.weapon}${kill.headshot ? ', headshot' : ''}`
+    const detail = t.weaponDetail(kill.weapon, kill.headshot)
     if (kill.killer === options.player && kill.victim !== options.player && !kill.teamKill) {
       markers.push({
         time: kill.time,
         kind: 'kill',
-        text: `${prefix(kill.round)}killed ${options.nameOf(kill.victim)} (${detail})`,
+        text: `${prefix(kill.round)}${t.killed(options.nameOf(kill.victim), detail)}`,
         weapon: kill.weapon,
         headshot: kill.headshot
       })
     } else if (kill.victim === options.player) {
-      const by = kill.killer && kill.killer !== options.player ? `killed by ${options.nameOf(kill.killer)} (${detail})` : 'died'
+      const by = kill.killer && kill.killer !== options.player ? t.killedBy(options.nameOf(kill.killer), detail) : t.died
       markers.push({ time: kill.time, kind: 'death', text: `${prefix(kill.round)}${by}`, weapon: kill.weapon, headshot: kill.headshot })
     }
   }
   for (const objective of options.objectives) {
-    markers.push({ time: objective.time, kind: objective.objective, text: `${prefix(objective.round)}${OBJECTIVE_TEXT[objective.objective]}` })
+    markers.push({ time: objective.time, kind: objective.objective, text: `${prefix(objective.round)}${objective.objective === 'bomb-planted' ? t.bombPlanted : objective.objective === 'bomb-defused' ? t.bombDefused : t.bombExploded}` })
   }
   markers.sort((a, b) => a.time - b.time)
 

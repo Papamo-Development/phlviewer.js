@@ -9,6 +9,7 @@ import {
   type HighlightInput
 } from './highlight-picker.ts'
 import { ReelAssets, viewModelMap, type GameFileSource } from './assets.ts'
+import { englishReelText, type ReelText } from './text.ts'
 import { mapWadNames, parseMap } from './world.ts'
 import { SKY_SIDES, buildSky, skyImagePaths } from './sky.ts'
 import { loadKillIcons, type KillIcons } from './kill-icons.ts'
@@ -56,6 +57,8 @@ export type HighlightReelOptions = {
    * file is the natural source.
    */
   viewModels?: Record<string, string>
+  /** Wording for clip titles and the timeline; English by default. */
+  text?: ReelText
 }
 
 export type ReelClip = HighlightClip & {
@@ -88,6 +91,7 @@ export class HighlightReel {
   private readonly assets: ReelAssets
   private readonly roundStarts: ReadonlyMap<number, number>
   private readonly roundLabels: ReadonlyMap<number, number>
+  private readonly text: ReelText
   private readonly highlightInput: HighlightInput
   private readonly hudOverrides: ((demoTime: number) => HudOverrides | null) | null
   private ammo = new AmmoEstimator()
@@ -119,6 +123,7 @@ export class HighlightReel {
     assets: ReelAssets
     roundStarts: ReadonlyMap<number, number>
     roundLabels: ReadonlyMap<number, number>
+    text: ReelText
     highlightInput: HighlightInput
     hudOverrides: ((demoTime: number) => HudOverrides | null) | null
     watermark: string
@@ -139,6 +144,7 @@ export class HighlightReel {
     this.assets = init.assets
     this.roundStarts = init.roundStarts
     this.roundLabels = init.roundLabels
+    this.text = init.text
     this.highlightInput = init.highlightInput
     this.hudOverrides = init.hudOverrides
     this.watermark = init.watermark
@@ -205,6 +211,7 @@ export class HighlightReel {
       killIcons: await loadKillIcons((path) => assets.file(path), Object.keys(WEAPON_AMMO)),
       roundStarts,
       roundLabels,
+      text: options.text ?? englishReelText,
       highlightInput,
       hudOverrides: options.hudOverrides ?? null,
       assets,
@@ -351,11 +358,12 @@ export class HighlightReel {
       length: this.session.length,
       player: this.player,
       nameOf: (ref) => describePlayer(this.session.matchEvents, ref).name,
+      text: this.text,
       highlights: this.clips.map((clip, index) => ({
         index: index + 1,
         start: clip.startTime,
         end: clip.endTime,
-        title: `${clip.tags.join(' ') || 'kills'}, round ${this.roundLabels.get(clip.round) ?? clip.round}`
+        title: this.text.clipTitle(clip.tags.map((tag) => this.text.tag(tag)), this.roundLabels.get(clip.round) ?? clip.round)
       }))
     })
   }

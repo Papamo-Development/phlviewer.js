@@ -1,0 +1,16 @@
+/** CS 1.6 magazine size and maximum reserve. */
+export declare const WEAPON_AMMO: Record<string, [number, number]>;
+/** Weapon name for a third-person model: `models/p_mp5.mdl` → `mp5navy`. */
+export declare const weaponFromModel: (model: string | null | undefined) => string | null;
+export type AmmoCount = {
+    clip: number;
+    reserve: number;
+};
+export declare class AmmoEstimator {
+    private readonly weapons;
+    private reloading;
+    /** Feeds one sample: the held weapon, shots fired since the last sample, and whether a reload animation plays. */
+    update(weapon: string | null, shots: number, reloading: boolean): void;
+    get(weapon: string | null): AmmoCount | null;
+    private ensure;
+}

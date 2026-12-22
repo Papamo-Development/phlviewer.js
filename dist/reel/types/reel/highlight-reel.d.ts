@@ -1,0 +1,131 @@
+import { type HighlightClip } from './highlight-picker.ts';
+import { type GameFileSource } from './assets.ts';
+import { type ReelText } from './text.ts';
+import { type KillIcons } from './kill-icons.ts';
+import { type TimelineData } from './timeline-data.ts';
+/** Exact HUD values from outside the demo, such as an AMXX sidecar file. */
+export type HudOverrides = Partial<{
+    health: number;
+    armor: number;
+    helmet: boolean;
+    money: number;
+    clip: number;
+    reserve: number;
+}>;
+export type HighlightReelOptions = {
+    /**
+     * Values the HLTV demo does not carry (money, armor, exact ammo) for the
+     * followed player at a demo time. Without it money and armor are hidden
+     * and ammo is estimated from shots and reloads.
+     */
+    hudOverrides?: (demoTime: number) => HudOverrides | null;
+    demo: ArrayBuffer;
+    files: GameFileSource;
+    /** Output size in pixels. Use 1920x1080 for landscape or 1080x1920 for phone video. */
+    width: number;
+    height: number;
+    /** Player reference from the demo, such as `steam:7656…`; defaults to the match MVP. */
+    player?: string;
+    maxClips?: number;
+    watermark?: string;
+    /**
+     * Third-person to first-person weapon models, for weapons whose `v_` model
+     * is not beside the `p_` model (skins and custom weapons). A match sidecar
+     * file is the natural source.
+     */
+    viewModels?: Record<string, string>;
+    /** Wording for clip titles and the timeline; English by default. */
+    text?: ReelText;
+};
+export type ReelClip = HighlightClip & {
+    /** Where the clip starts inside the reel, in seconds. */
+    reelStart: number;
+};
+/**
+ * A player's best plays from one demo, drawn first-person with a HUD into a
+ * 2D canvas. The same frames feed live preview and MP4 export, so what the
+ * player sees is what they download.
+ */
+export declare class HighlightReel {
+    readonly canvas: HTMLCanvasElement;
+    readonly clips: ReelClip[];
+    readonly duration: number;
+    readonly player: string;
+    readonly playerName: string;
+    readonly missingTextures: string[];
+    /** The map file path when it could not be loaded, otherwise null. */
+    readonly missingMap: string | null;
+    /** The HUD sprites: kill feed icons, HUD digits and icons, damage arcs. */
+    readonly killIcons: KillIcons;
+    private readonly assets;
+    private readonly roundStarts;
+    private readonly roundLabels;
+    private readonly text;
+    private readonly highlightInput;
+    private readonly hudOverrides;
+    private ammo;
+    private damageHits;
+    private lastHealth;
+    private readonly lastShotAt;
+    private audioBuffer;
+    private readonly session;
+    private readonly scene;
+    private readonly glCanvas;
+    private readonly context;
+    private readonly followed;
+    private readonly watermark;
+    private currentClip;
+    private lastDemoTime;
+    private constructor();
+    static create(options: HighlightReelOptions): Promise<HighlightReel>;
+    /**
+     * The reel's sound as one stereo buffer, built once: gunshots from weapon
+     * events, the server's sounds (footsteps, hits, bomb, reloads) and radio,
+     * as heard by the followed player. Null when no sound could be made.
+     */
+    private sentencesFile;
+    private sentences;
+    /**
+     * The game sound for any stretch of the match as heard by the followed
+     * player, for playing from a spot outside the highlights. Sound that
+     * started up to a second earlier rings in, and nothing fades at the end, so
+     * consecutive stretches join up.
+     */
+    audioRange(start: number, end: number): Promise<AudioBuffer | null>;
+    /** The demo's length in seconds. */
+    get matchLength(): number;
+    audio(): Promise<AudioBuffer | null>;
+    private track;
+    /** A health drop: point the damage arcs at the enemy most likely to have caused it. */
+    private recordHit;
+    /** The clip and demo time shown at `reelTime` seconds into the reel. */
+    locate(reelTime: number): {
+        index: number;
+        demoTime: number;
+    };
+    /** Draws the reel at `reelTime`. Calls must move forward except to restart a clip. */
+    drawAt(reelTime: number): Promise<void>;
+    /** The round a demo time falls in, or the last one before it. */
+    private roundAt;
+    /**
+     * Draws the followed player's view at any demo time, as when someone clicks
+     * the match timeline outside the highlights. Inside a highlight it draws
+     * that clip with its labels. Calls should move forward; a jump back or into
+     * another round replays from the round start.
+     */
+    drawDemoTime(demoTime: number): Promise<void>;
+    /** Match timeline data for the followed player: rounds, kills, deaths, bomb events and the reel's clips. */
+    timeline(): TimelineData;
+    private render;
+    /**
+     * Renders every frame at a fixed rate and encodes H.264 into an MP4 with
+     * WebCodecs. Frames are drawn as fast as the machine allows, never dropped.
+     */
+    exportMp4(fps?: number, onProgress?: (fraction: number) => void, signal?: AbortSignal, 
+    /** A stretch of the match in demo seconds to export instead of the highlights. */
+    section?: {
+        start: number;
+        end: number;
+    }): Promise<Blob>;
+    dispose(): void;
+}

@@ -1,0 +1,22 @@
+import type { ReplayFrameSample } from './replay-session.ts';
+import type { HighlightClip } from './highlight-picker.ts';
+import { type KillIcons } from './kill-icons.ts';
+export type HudContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+export type HudClipInfo = {
+    /** The highlight on screen; null while browsing the match outside the clips. */
+    clip: HighlightClip | null;
+    /** Round number as players count it. */
+    roundLabel: number;
+    playerName: string;
+    /** 1-based position of this clip in the reel, and the reel length. */
+    index: number;
+    total: number;
+};
+/** Title for a clip, such as "1v3 CLUTCH · 3K". */
+export declare const clipTitle: (clip: HighlightClip) => string;
+/**
+ * Draws the reel overlay. Everything is painted into the output canvas so the
+ * exported video carries it; nothing is HTML on top. Sizes scale with the
+ * shorter side so 16:9 and 9:16 outputs look alike.
+ */
+export declare const drawHud: (context: HudContext, width: number, height: number, sample: ReplayFrameSample, info: HudClipInfo, watermark: string, icons?: KillIcons) => void;
