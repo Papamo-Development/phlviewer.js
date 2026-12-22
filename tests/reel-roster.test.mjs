@@ -12,7 +12,8 @@ const events = {
     player('demo-user:11', ['ghost'], { slots: [] }),
     player('demo-user:67', ['aflorencio'], { teams: ['terrorist', 'ct'] }),
     player('steam:76561199874245307', ['naiverum', 'Langley'], { steamId64: '76561199874245307' })
-  ]
+  ],
+  events: []
 }
 
 test('the roster lists named players who held a slot, with their last name and team', () => {
@@ -37,4 +38,11 @@ test('a watcher is found by any name they used, ignoring case and clan tags', ()
   assert.equal(findReelPlayer(roster, ['nobody', 'langley']), 'steam:76561199874245307')
   assert.equal(findReelPlayer([{ ...roster[1], names: ['[OG] aflorencio'] }], ['aflorencio']), 'demo-user:67')
   assert.equal(findReelPlayer(roster, ['', 'cruzr']), null)
+})
+
+test('a player who tried another name and went back is listed under the name in use', () => {
+  const update = (time, name) => ({ type: 'player-update', time, player: 'steam:76561199874245307', name })
+  const roster = reelRoster({ ...events, events: [update(0, 'naiverum'), update(54, 'Langley'), update(54.2, 'naiverum')] })
+  assert.equal(roster[2].name, 'naiverum')
+  assert.deepEqual(roster[2].names, ['naiverum', 'Langley'])
 })

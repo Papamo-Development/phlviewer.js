@@ -21,4 +21,6 @@ export declare const clipTitle: (clip: HighlightClip) => string;
  */
 export declare const drawHud: (context: HudContext, width: number, height: number, sample: ReplayFrameSample, info: HudClipInfo, watermark: string, icons?: KillIcons, 
 /** False leaves out the title card and the corner text; the crosshair and kill feed stay. */
-labels?: boolean) => void;
+labels?: boolean, 
+/** False when the picture is not through the player's eyes. */
+crosshair?: boolean) => void;

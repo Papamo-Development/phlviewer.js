@@ -72,13 +72,26 @@ export const toHighlightInput = (
 }
 
 /** Display name and entity slot of a player reference, from the parser's roster. */
+/**
+ * The name each player ended the demo with. A player's `names` lists every
+ * name once in order of first use, so its last entry is wrong for someone who
+ * tried another name and went back.
+ */
+const currentNames = (extracted: ExtractedMatchEvents): Map<string, string> => {
+  const names = new Map<string, string>()
+  for (const event of extracted.events) {
+    if (event.type === 'player-update' && event.name) names.set(event.player, event.name)
+  }
+  return names
+}
+
 export const describePlayer = (
   extracted: ExtractedMatchEvents,
   ref: string
 ): { name: string; slot: number | null } => {
   const player = extracted.players.find((candidate) => candidate.ref === ref)
   return {
-    name: player?.names[player.names.length - 1] ?? ref,
+    name: currentNames(extracted).get(ref) ?? player?.names[player.names.length - 1] ?? ref,
     slot: player?.slots[player.slots.length - 1] ?? null
   }
 }
@@ -98,12 +111,13 @@ export type ReelRosterPlayer = {
 }
 
 /** Everyone who held a player slot with a name, in roster order. */
-export const reelRoster = (extracted: ExtractedMatchEvents): ReelRosterPlayer[] =>
-  extracted.players
+export const reelRoster = (extracted: ExtractedMatchEvents): ReelRosterPlayer[] => {
+  const current = currentNames(extracted)
+  return extracted.players
     .filter((player) => player.slots.length > 0 && player.names.some((name) => name))
     .map((player) => {
       const names = player.names.filter((name) => name)
-      const name = names[names.length - 1]
+      const name = current.get(player.ref) ?? names[names.length - 1]
       return {
         ref: player.ref,
         name,
@@ -113,6 +127,7 @@ export const reelRoster = (extracted: ExtractedMatchEvents): ReelRosterPlayer[] 
         bot: /^BOT\s/.test(name)
       }
     })
+}
 
 /**
  * Who to follow when nobody was asked for and the match has no MVP: a player

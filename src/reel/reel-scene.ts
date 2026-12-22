@@ -7,6 +7,7 @@ import { WorldEffects } from './world-effects.ts'
 import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
 import { StudioObject } from './studio-object.ts'
 import { AllyXray, type XrayAlly } from './ally-xray.ts'
+import { buildRadar, type Radar } from './radar.ts'
 import type { AllyTag } from './ally-tags.ts'
 import { weaponFromModel } from './ammo-estimate.ts'
 import { killIconName, teamOfModel } from './effect-rules.ts'
@@ -49,6 +50,9 @@ type ViewModelState = Attached & {
 }
 
 const toRadians = (degrees: number): number => (degrees * Math.PI) / 180
+
+export type CameraMode = 'first' | 'third' | 'free'
+const THIRD_PERSON_DISTANCE = 120
 
 /** A player's feet and height in world units: the origin is the middle of the hull. */
 const standing = (player: ReplayPlayerFrame): { feet: number; height: number } => {
@@ -103,6 +107,11 @@ export class ReelScene {
   private readonly pending = new Set<string>()
   private viewModel: ViewModelState | null = null
   private readonly xray = new AllyXray()
+  private mode: CameraMode = 'first'
+  private readonly free = { position: new THREE.Vector3(), yaw: 0, pitch: 0 }
+  private freePlaced = false
+  private rendered = false
+  private radarMap: Radar | null | undefined
   /** Whether teammates show through walls with an outline and a label. */
   allies = true
   private lastShot = -Infinity
@@ -322,8 +331,10 @@ export class ReelScene {
       const visual = this.players.get(player.entityIndex)
       if (!visual) continue
       seen.add(player.entityIndex)
+      // The watched player's own body is only out of sight from their own eyes.
       const hidden =
-        player.entityIndex === followed || (Number(player.entity.effects) & EF_NODRAW) !== 0
+        (this.mode === 'first' && player.entityIndex === followed) ||
+        (Number(player.entity.effects) & EF_NODRAW) !== 0
       visual.studio.group.visible = !hidden
       this.updateWeapon(visual, player)
       if (visual.weapon) visual.weapon.studio.group.visible = !hidden && player.alive
@@ -508,8 +519,42 @@ export class ReelScene {
         Math.cos(pitch) * Math.sin(yaw),
         -Math.sin(pitch)
       )
-      this.camera.position.copy(eye)
-      this.camera.lookAt(eye.clone().add(forward))
+      if (this.cameraMode === 'third') {
+        // Behind and a little above the player, pulled in when a wall is in the way.
+        const back = forward.clone().multiplyScalar(-THIRD_PERSON_DISTANCE).add(new THREE.Vector3(0, 0, 14))
+        const reach = back.length()
+        const direction = back.clone().normalize()
+        let distance = reach
+        if (this.mapGroup) {
+          this.raycaster.set(eye, direction)
+          this.raycaster.far = reach + 8
+          const hit = this.raycaster.intersectObject(this.mapGroup, true)[0]
+          if (hit) distance = Math.max(12, Math.min(reach, hit.distance - 8))
+          this.raycaster.far = Infinity
+        }
+        this.camera.position.copy(eye).addScaledVector(direction, distance)
+        this.camera.lookAt(eye.clone().addScaledVector(forward, 96))
+      } else if (this.cameraMode === 'first' || !this.freePlaced) {
+        this.camera.position.copy(eye)
+        this.camera.lookAt(eye.clone().add(forward))
+        if (this.cameraMode === 'free') {
+          // A free camera starts where the watched player stands.
+          this.free.position.copy(eye)
+          this.free.yaw = player.transform.angles[1]
+          this.free.pitch = viewPitchFromEntity(player.transform.angles[0])
+          this.freePlaced = true
+        }
+      }
+    }
+    if (this.cameraMode === 'free' && this.freePlaced) {
+      const pitch = toRadians(this.free.pitch)
+      const yaw = toRadians(this.free.yaw)
+      this.camera.position.copy(this.free.position)
+      this.camera.lookAt(
+        this.free.position.clone().add(
+          new THREE.Vector3(Math.cos(pitch) * Math.cos(yaw), Math.cos(pitch) * Math.sin(yaw), -Math.sin(pitch))
+        )
+      )
     }
 
     // Firearms send weapon events; grenades and many custom weapons do not, but
@@ -546,12 +591,54 @@ export class ReelScene {
       this.renderer.clearDepth()
     }
     this.renderer.render(this.world, this.camera)
+    this.rendered = true
     if (this.allies) {
       const size = this.renderer.getSize(new THREE.Vector2())
       this.xray.render(this.renderer, this.camera, this.xrayAllies(sample, followed), size.x, size.y)
     }
     this.renderer.clearDepth()
-    this.renderer.render(this.viewScene, this.viewCamera)
+    // The gun in hand belongs to the player's own eyes only.
+    if (this.cameraMode === 'first') this.renderer.render(this.viewScene, this.viewCamera)
+  }
+
+  /** Where the camera sits: the player's eyes, behind the player, or flying free. */
+  get cameraMode(): CameraMode {
+    return this.mode
+  }
+
+  set cameraMode(mode: CameraMode) {
+    if (mode === 'free' && this.mode !== 'free' && this.rendered) {
+      // Carry on from the picture on screen.
+      const direction = this.camera.getWorldDirection(new THREE.Vector3())
+      this.free.position.copy(this.camera.position)
+      this.free.yaw = (Math.atan2(direction.y, direction.x) * 180) / Math.PI
+      this.free.pitch = (-Math.asin(Math.min(1, Math.max(-1, direction.z))) * 180) / Math.PI
+      this.freePlaced = true
+    }
+    this.mode = mode
+  }
+
+  /**
+   * Moves the free camera: `forward`, `right` and `up` in game units along
+   * where it looks, `yaw` and `pitch` in degrees (pitch down is positive).
+   */
+  moveFree(move: { forward?: number; right?: number; up?: number; yaw?: number; pitch?: number }): void {
+    this.free.yaw -= move.yaw ?? 0
+    this.free.pitch = Math.min(89, Math.max(-89, this.free.pitch + (move.pitch ?? 0)))
+    const pitch = toRadians(this.free.pitch)
+    const yaw = toRadians(this.free.yaw)
+    const forward = new THREE.Vector3(Math.cos(pitch) * Math.cos(yaw), Math.cos(pitch) * Math.sin(yaw), -Math.sin(pitch))
+    const right = new THREE.Vector3(Math.sin(yaw), -Math.cos(yaw), 0)
+    this.free.position
+      .addScaledVector(forward, move.forward ?? 0)
+      .addScaledVector(right, move.right ?? 0)
+      .add(new THREE.Vector3(0, 0, move.up ?? 0))
+  }
+
+  /** The map seen from above, for a radar; built once, null without a map. */
+  radar(): Radar | null {
+    if (this.radarMap === undefined) this.radarMap = this.mapGroup ? buildRadar(this.mapGroup) : null
+    return this.radarMap
   }
 
   /** The followed player's living teammates, by the team their model says. */

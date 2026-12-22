@@ -6,7 +6,6 @@ import type { HighlightInput } from './highlight-picker.ts';
  * unassigned players are not counted.
  */
 export declare const toHighlightInput: (extracted: ExtractedMatchEvents, replayLength: number) => HighlightInput;
-/** Display name and entity slot of a player reference, from the parser's roster. */
 export declare const describePlayer: (extracted: ExtractedMatchEvents, ref: string) => {
     name: string;
     slot: number | null;

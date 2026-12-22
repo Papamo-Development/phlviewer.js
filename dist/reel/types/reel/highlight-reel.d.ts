@@ -6,6 +6,7 @@ import { type EndCard } from './end-card.ts';
 import { type ServerHudRow } from './server-hud.ts';
 import { type KillIcons } from './kill-icons.ts';
 import { type TimelineData } from './timeline-data.ts';
+export type ReelView = 'player' | 'spectator' | 'third' | 'free';
 /** Exact HUD values from outside the demo, such as an AMXX sidecar file. */
 export type HudOverrides = Partial<{
     health: number;
@@ -96,6 +97,7 @@ export declare class HighlightReel {
     private readonly followed;
     private readonly watermark;
     private currentClip;
+    private shown;
     private lastDemoTime;
     /** Everyone in the demo this reel could follow instead, for a player list. */
     get roster(): ReelRosterPlayer[];
@@ -121,6 +123,26 @@ export declare class HighlightReel {
      * next frame drawn, and any video exported, follows it.
      */
     labels: boolean;
+    /**
+     * How the match is shown: `player` through the followed player's eyes with
+     * their own HUD; `spectator` the same eyes with the observer's HUD (score,
+     * radar, both teams); `third` from behind the player; `free` a camera the
+     * page moves with `moveFreeCamera`. The last two also use the observer's HUD.
+     */
+    get view(): ReelView;
+    set view(view: ReelView);
+    /**
+     * Moves the free camera: `forward`, `right` and `up` in game units along
+     * where it looks, `yaw` (right is positive) and `pitch` (down is positive)
+     * in degrees. Draw a frame afterwards to see it while paused.
+     */
+    moveFreeCamera(move: {
+        forward?: number;
+        right?: number;
+        up?: number;
+        yaw?: number;
+        pitch?: number;
+    }): void;
     /**
      * Whether the followed player's teammates show through walls, with an
      * outline and their weapon, name and health above the head, as in the game.
@@ -154,6 +176,8 @@ export declare class HighlightReel {
     /** Match timeline data for the followed player: rounds, kills, deaths, bomb events and the reel's clips. */
     timeline(): TimelineData;
     private render;
+    /** Everyone's state for the observer's HUD at a demo time. */
+    private spectatorData;
     /**
      * Renders every frame at a fixed rate and encodes H.264 into an MP4 with
      * WebCodecs. Frames are drawn as fast as the machine allows, never dropped.

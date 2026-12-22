@@ -50,23 +50,27 @@ export const drawHud = (
   watermark: string,
   icons: KillIcons = new Map(),
   /** False leaves out the title card and the corner text; the crosshair and kill feed stay. */
-  labels = true
+  labels = true,
+  /** False when the picture is not through the player's eyes. */
+  crosshair = true
 ): void => {
   const unit = Math.min(width, height) / 720
   context.save()
   context.textBaseline = 'middle'
 
   // Crosshair, like the default CS one.
-  const cx = width / 2
-  const cy = height / 2
-  context.fillStyle = 'rgba(50, 250, 50, 0.9)'
-  const gap = 5 * unit
-  const size = 7 * unit
-  const thickness = Math.max(1, Math.round(1.5 * unit))
-  context.fillRect(cx - gap - size, cy - thickness / 2, size, thickness)
-  context.fillRect(cx + gap, cy - thickness / 2, size, thickness)
-  context.fillRect(cx - thickness / 2, cy - gap - size, thickness, size)
-  context.fillRect(cx - thickness / 2, cy + gap, thickness, size)
+  if (crosshair) {
+    const cx = width / 2
+    const cy = height / 2
+    context.fillStyle = 'rgba(50, 250, 50, 0.9)'
+    const gap = 5 * unit
+    const size = 7 * unit
+    const thickness = Math.max(1, Math.round(1.5 * unit))
+    context.fillRect(cx - gap - size, cy - thickness / 2, size, thickness)
+    context.fillRect(cx + gap, cy - thickness / 2, size, thickness)
+    context.fillRect(cx - thickness / 2, cy - gap - size, thickness, size)
+    context.fillRect(cx - thickness / 2, cy + gap, thickness, size)
+  }
 
   // Kill feed, top right.
   context.font = `600 ${15 * unit}px "Segoe UI", Arial, sans-serif`

@@ -19,7 +19,7 @@ import { collectAudioCues, mixAudioCues, parseSentences } from './reel-audio.ts'
 import { AmmoEstimator, WEAPON_AMMO, weaponFromModel } from './ammo-estimate.ts'
 import { drawGameHud } from './game-hud.ts'
 import { damageAt, damageSides, likeliestAttacker, type DamageHit } from './damage-direction.ts'
-import { teamOfModel } from './effect-rules.ts'
+import { killIconName, teamOfModel } from './effect-rules.ts'
 import { viewPitchFromEntity } from './replay-session.ts'
 import { buildTimeline, countRounds, type TimelineData } from './timeline-data.ts'
 import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
@@ -28,6 +28,9 @@ import { ReelScene } from './reel-scene.ts'
 import { drawHud } from './reel-hud.ts'
 import { drawBlindIndicator } from './blind-indicator.ts'
 import { drawAllyTags } from './ally-tags.ts'
+import { drawSpectatorHud, type SpectatorHudData, type SpectatorPlayer } from './spectator-hud.ts'
+
+export type ReelView = 'player' | 'spectator' | 'third' | 'free'
 
 /** Exact HUD values from outside the demo, such as an AMXX sidecar file. */
 export type HudOverrides = Partial<{
@@ -128,6 +131,7 @@ export class HighlightReel {
   private readonly followed: number
   private readonly watermark: string
   private currentClip = -1
+  private shown: ReelView = 'player'
   private lastDemoTime = 0
 
   /** Everyone in the demo this reel could follow instead, for a player list. */
@@ -298,6 +302,30 @@ export class HighlightReel {
    * next frame drawn, and any video exported, follows it.
    */
   labels = true
+
+  /**
+   * How the match is shown: `player` through the followed player's eyes with
+   * their own HUD; `spectator` the same eyes with the observer's HUD (score,
+   * radar, both teams); `third` from behind the player; `free` a camera the
+   * page moves with `moveFreeCamera`. The last two also use the observer's HUD.
+   */
+  get view(): ReelView {
+    return this.shown
+  }
+
+  set view(view: ReelView) {
+    this.shown = view
+    this.scene.cameraMode = view === 'third' ? 'third' : view === 'free' ? 'free' : 'first'
+  }
+
+  /**
+   * Moves the free camera: `forward`, `right` and `up` in game units along
+   * where it looks, `yaw` (right is positive) and `pitch` (down is positive)
+   * in degrees. Draw a frame afterwards to see it while paused.
+   */
+  moveFreeCamera(move: { forward?: number; right?: number; up?: number; yaw?: number; pitch?: number }): void {
+    this.scene.moveFree(move)
+  }
 
   /**
    * Whether the followed player's teammates show through walls, with an
@@ -483,7 +511,11 @@ export class HighlightReel {
     const weapon = me?.alive ? weaponFromModel(me.weaponModel) : null
     const exact = this.hudOverrides?.(demoTime) ?? null
     const estimated = this.ammo.get(weapon)
-    drawGameHud(this.context, width, height, this.killIcons, {
+    const ownEyes = this.view === 'player'
+    if (!ownEyes) {
+      drawSpectatorHud(this.context, width, height, this.spectatorData(sample, demoTime, roundNumber), this.killIcons, this.scene.radar())
+    }
+    if (ownEyes) drawGameHud(this.context, width, height, this.killIcons, {
       health: exact?.health ?? (me ? (me.alive ? sample.hud.health[this.followed] ?? 100 : 0) : null),
       armor: exact?.armor ?? null,
       helmet: exact?.helmet ?? false,
@@ -496,7 +528,7 @@ export class HighlightReel {
     })
     // A flashbang shows as an indicator of how long the blindness lasts, not
     // as a white screen, so the viewer still sees the play.
-    const blindness = me?.alive ? this.scene.blindness(demoTime) : null
+    const blindness = ownEyes && me?.alive ? this.scene.blindness(demoTime) : null
     drawAllyTags(this.context, width, height, this.scene.allyTags(sample, this.followed, width, height), this.killIcons)
     if (blindness) drawBlindIndicator(this.context, width, height, blindness, this.scene.whiteout(demoTime))
     drawHud(this.context, width, height, sample, {
@@ -505,7 +537,67 @@ export class HighlightReel {
       playerName: this.playerName,
       index: index + 1,
       total: this.clips.length
-    }, this.watermark, this.killIcons, this.labels)
+    }, this.watermark, this.killIcons, this.labels && ownEyes, this.view === 'player' || this.view === 'spectator')
+  }
+
+  /** Everyone's state for the observer's HUD at a demo time. */
+  private spectatorData(sample: ReplayFrameSample, demoTime: number, roundNumber: number): SpectatorHudData {
+    // Who holds each slot comes from the match record, so players who are dead
+    // or out of the frame at this moment are listed too.
+    const seen = new Map<number, { name: string; team: 'ct' | 'terrorist' }>()
+    for (const event of this.session.matchEvents.events) {
+      if (event.time > demoTime) break
+      if (event.type !== 'player-update') continue
+      if (event.team && event.name) seen.set(event.slot, { name: event.name, team: event.team })
+      else seen.delete(event.slot)
+    }
+    for (const player of sample.players) {
+      const team = teamOfModel(player.model)
+      if (team && player.name) seen.set(player.entityIndex, { name: player.name, team })
+    }
+    const inFrame = new Map(sample.players.map((player) => [player.entityIndex, player]))
+    const counted = this.highlightInput.rounds
+    const kills = new Map<number, number>()
+    const deaths = new Map<number, number>()
+    for (const event of this.session.matchEvents.events) {
+      if (event.type !== 'kill' || event.time > demoTime) continue
+      // Warm-up kills are not part of the match.
+      if (!counted.some((round) => event.time >= round.startTime && event.time <= round.endTime)) continue
+      deaths.set(event.victimSlot, (deaths.get(event.victimSlot) ?? 0) + 1)
+      if (!event.suicide && !event.world && !event.teamKill) {
+        kills.set(event.killerSlot, (kills.get(event.killerSlot) ?? 0) + 1)
+      }
+    }
+    const players: SpectatorPlayer[] = [...seen]
+      .sort(([left], [right]) => left - right)
+      .map(([index, known]) => {
+        const player = inFrame.get(index)
+        const held = player?.alive ? weaponFromModel(player.weaponModel) : null
+        const health = sample.hud.health[index]
+        return {
+          name: known.name,
+          team: known.team,
+          alive: Boolean(player?.alive),
+          health: health === undefined ? null : health,
+          kills: kills.get(index) ?? 0,
+          deaths: deaths.get(index) ?? 0,
+          icon: held ? killIconName(held) : null,
+          followed: index === this.followed,
+          position: player
+            ? { x: player.transform.origin[0], y: player.transform.origin[1], yaw: player.transform.angles[1] }
+            : null
+        }
+      })
+    const label = this.roundLabels.get(roundNumber)
+    return {
+      players,
+      score: { ...sample.hud.scores },
+      round: label ?? null,
+      timeLeft: sample.hud.roundTimeLeft,
+      bombPlanted: sample.hud.bombPlanted,
+      roundText: label === undefined ? '' : this.text.roundPrefix(label).replace(/[\s·:.-]+$/, ''),
+      showFollowed: this.view !== 'free'
+    }
   }
 
   /**

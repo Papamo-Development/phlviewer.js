@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Bsp } from '../Bsp.ts';
+import { type Radar } from './radar.ts';
 import type { AllyTag } from './ally-tags.ts';
 import { ReelAssets } from './assets.ts';
 import { type ReplayFrameSample } from './replay-session.ts';
@@ -9,6 +10,7 @@ import { type ReplayFrameSample } from './replay-session.ts';
  * keeps a 9:16 phone video from zooming in.
  */
 export declare const VERTICAL_FOV: number;
+export type CameraMode = 'first' | 'third' | 'free';
 /**
  * Draws a replay sample from a followed player's eyes: the lightmapped world,
  * every other player with their weapon, and the followed player's view model
@@ -34,6 +36,11 @@ export declare class ReelScene {
     private readonly pending;
     private viewModel;
     private readonly xray;
+    private mode;
+    private readonly free;
+    private freePlaced;
+    private rendered;
+    private radarMap;
     /** Whether teammates show through walls with an outline and a label. */
     allies: boolean;
     private lastShot;
@@ -79,6 +86,22 @@ export declare class ReelScene {
     private view;
     /** Draws the sample as seen by entity `followed`. `dt` is the time since the last draw. */
     render(sample: ReplayFrameSample, followed: number, dt: number): void;
+    /** Where the camera sits: the player's eyes, behind the player, or flying free. */
+    get cameraMode(): CameraMode;
+    set cameraMode(mode: CameraMode);
+    /**
+     * Moves the free camera: `forward`, `right` and `up` in game units along
+     * where it looks, `yaw` and `pitch` in degrees (pitch down is positive).
+     */
+    moveFree(move: {
+        forward?: number;
+        right?: number;
+        up?: number;
+        yaw?: number;
+        pitch?: number;
+    }): void;
+    /** The map seen from above, for a radar; built once, null without a map. */
+    radar(): Radar | null;
     /** The followed player's living teammates, by the team their model says. */
     private teammates;
     private xrayAllies;
