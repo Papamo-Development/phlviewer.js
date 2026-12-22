@@ -121,6 +121,10 @@ export declare class ReplaySession {
     private soundRecorder;
     private constructor();
     static fromBuffer(buffer: ArrayBuffer): ReplaySession;
+    /** Every model the demo's current map precached, as the server named them. */
+    get modelNames(): string[];
+    /** The model of an entity following `player` (MOVETYPE_FOLLOW), when it is a weapon model. */
+    private carriedModel;
     private get resources();
     private decode;
     /**

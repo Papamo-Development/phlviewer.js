@@ -79,6 +79,9 @@ export type ReplayObjectFrame = {
 export const EFFECT_MEMORY = 20
 
 const OBJECT_MODEL = /^models\/w_[a-z0-9_.-]+\.mdl$/
+/** A stand-in weapon model with nothing in it, such as `…/p_null.mdl`. */
+const EMPTY_WEAPON_MODEL = /\/p_null\.mdl$/i
+const MOVETYPE_FOLLOW = 12
 
 export type ReplayFrameSample = {
   time: number
@@ -149,6 +152,22 @@ export class ReplaySession {
 
   static fromBuffer(buffer: ArrayBuffer): ReplaySession {
     return new ReplaySession(Replay.parseIntoChunks(buffer) as ParsedReplay)
+  }
+
+  /** Every model the demo's current map precached, as the server named them. */
+  get modelNames(): string[] {
+    return (this.resources.models ?? []).map((model: any) => String(model.name ?? ''))
+  }
+
+  /** The model of an entity following `player` (MOVETYPE_FOLLOW), when it is a weapon model. */
+  private carriedModel(state: ReplayState, player: number): string | null {
+    for (let index = state.maxPlayers + 1; index < state.entities.length; index++) {
+      const entity = state.entities[index]
+      if (!entity || entity.movetype !== MOVETYPE_FOLLOW || entity.aiment !== player) continue
+      const name = this.resources.models.find((model: any) => model.index === entity.modelindex)?.name
+      if (typeof name === 'string' && /\/p(_[^/]*)?\.mdl$/i.test(name.replace(/\\/g, '/'))) return name
+    }
+    return null
   }
 
   private get resources(): any {
@@ -293,9 +312,16 @@ export class ReplaySession {
       const entity = state.entities[index]
       const info = state.players[index]
       if (!transform || !entity || !info) continue
-      const weaponModel =
+      let weaponModel: string | null =
         this.resources.models.find((model: any) => model.index === entity.weaponmodel)?.name ??
         null
+      // A server that draws weapon skins itself gives the player an empty
+      // weapon model and hangs the skin's model on an entity that follows
+      // them; that entity then says what the player holds.
+      if (weaponModel && EMPTY_WEAPON_MODEL.test(weaponModel)) {
+        // Without one in view the weapon is unknown, not an empty model.
+        weaponModel = this.carriedModel(state, index)
+      }
       const entityModel = String(
         this.resources.models.find((model: any) => model.index === entity.modelindex)?.name ?? ''
       ).replace(/\\/g, '/').toLowerCase()

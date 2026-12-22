@@ -35,14 +35,21 @@ export declare const playerModelPath: (model: string) => string;
  * `models/16competitive/player_ct/<hash>/p.mdl` → `player_ct`.
  */
 export declare const playerModelName: (path: string) => string;
+/** A skin's third-person weapon model: `models/<set>/<weapon>/<hash>/p.mdl`. */
+export declare const SKIN_WEAPON_MODEL: RegExp;
 /**
  * Candidate first-person models for a third-person weapon model, best first:
  * an explicit mapping (skins and custom weapons, whose `v_` file lives in
  * another content-addressed folder), the stock rule `models/p_ak47.mdl` →
  * `models/v_ak47.mdl`, and a `v_` file in the same folder (`…/p.mdl` →
  * `…/v.mdl`, `…/p_x.mdl` → `…/v_x.mdl`).
+ *
+ * A skin kept as `models/<set>/<weapon>/<hash>/p.mdl` has its `v.mdl` under
+ * another hash, which the path cannot tell. Without a mapping it takes the
+ * only `v.mdl` the demo precached for that weapon, and then the stock
+ * `models/v_<weapon>.mdl`, so the player at least holds the right gun.
  */
-export declare const viewModelCandidates: (weaponModel: string, explicit?: ReadonlyMap<string, string>) => string[];
+export declare const viewModelCandidates: (weaponModel: string, explicit?: ReadonlyMap<string, string>, precached?: readonly string[]) => string[];
 /** Normalises a `p_` → `v_` mapping such as one from a match sidecar file. */
 export declare const viewModelMap: (entries?: Record<string, string>) => Map<string, string>;
 /**

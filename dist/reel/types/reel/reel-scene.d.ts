@@ -36,13 +36,14 @@ export declare class ReelScene {
     private lastFollowedSequence;
     private readonly flashes;
     private readonly viewModelMap;
+    private readonly precachedModels;
     /** Resolved first-person model per weapon model; null when none exists. */
     private readonly viewModelPaths;
     private readonly resolvedViewModels;
     /** One instance per first-person model, so switching weapons back is immediate. */
     private readonly viewAttachments;
     private readonly readyViewAttachments;
-    constructor(canvas: HTMLCanvasElement | OffscreenCanvas, width: number, height: number, assets: ReelAssets, viewModels?: ReadonlyMap<string, string>);
+    constructor(canvas: HTMLCanvasElement | OffscreenCanvas, width: number, height: number, assets: ReelAssets, viewModels?: ReadonlyMap<string, string>, precachedModels?: readonly string[]);
     resize(width: number, height: number): void;
     /** The label of a player's model sequence, or '' before the model has loaded. */
     sequenceLabel(entityIndex: number, sequence: number): string;

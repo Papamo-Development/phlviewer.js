@@ -38,3 +38,7 @@ test('a shot from an empty magazine counts as a reload the demo missed', () => {
   ammo.update('ak47', 1, false)
   assert.deepEqual(ammo.get('ak47'), { clip: 29, reserve: 60 })
 })
+
+test('a skin model names its weapon by folder', () => {
+  assert.equal(weaponFromModel('models/16competitive/ak47/6f5cc44fbfc7717b/p.mdl'), 'ak47')
+})

@@ -89,16 +89,25 @@ export const playerModelName = (path: string): string =>
   path.match(/\/(player_(?:ct|t))\//)?.[1] ??
   ''
 
+/** A skin's third-person weapon model: `models/<set>/<weapon>/<hash>/p.mdl`. */
+export const SKIN_WEAPON_MODEL = /^(models\/.+)\/([a-z0-9]+)\/[a-f0-9]{8,}\/p\.mdl$/
+
 /**
  * Candidate first-person models for a third-person weapon model, best first:
  * an explicit mapping (skins and custom weapons, whose `v_` file lives in
  * another content-addressed folder), the stock rule `models/p_ak47.mdl` →
  * `models/v_ak47.mdl`, and a `v_` file in the same folder (`…/p.mdl` →
  * `…/v.mdl`, `…/p_x.mdl` → `…/v_x.mdl`).
+ *
+ * A skin kept as `models/<set>/<weapon>/<hash>/p.mdl` has its `v.mdl` under
+ * another hash, which the path cannot tell. Without a mapping it takes the
+ * only `v.mdl` the demo precached for that weapon, and then the stock
+ * `models/v_<weapon>.mdl`, so the player at least holds the right gun.
  */
 export const viewModelCandidates = (
   weaponModel: string,
-  explicit: ReadonlyMap<string, string> = new Map()
+  explicit: ReadonlyMap<string, string> = new Map(),
+  precached: readonly string[] = []
 ): string[] => {
   const path = weaponModel.replace(/\\/g, '/').toLowerCase()
   const candidates: string[] = []
@@ -106,6 +115,15 @@ export const viewModelCandidates = (
   if (mapped) candidates.push(mapped.toLowerCase())
   const sibling = path.replace(/\/p(_[^/]*)?\.mdl$/, '/v$1.mdl')
   if (sibling !== path) candidates.push(sibling)
+  const skin = path.match(SKIN_WEAPON_MODEL)
+  if (skin) {
+    const folder = `${skin[1]}/${skin[2]}/`
+    const views = precached
+      .map((model) => model.replace(/\\/g, '/').toLowerCase())
+      .filter((model) => model.startsWith(folder) && /^[a-f0-9]{8,}\/v\.mdl$/.test(model.slice(folder.length)))
+    if (new Set(views).size === 1) candidates.push(views[0])
+    candidates.push(`models/v_${skin[2]}.mdl`)
+  }
   return [...new Set(candidates)]
 }
 

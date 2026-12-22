@@ -23,3 +23,27 @@ test('an explicit mapping is tried first and paths are normalised', () => {
 test('models that are not p_ models have no candidates', () => {
   assert.deepEqual(viewModelCandidates('models/w_ak47.mdl'), [])
 })
+
+test('a skin without a mapping takes the only v.mdl of its weapon, then the stock gun', () => {
+  const precached = [
+    'models/16competitive/ak47/aaaaaaaaaaaaaaaa/p.mdl',
+    'models/16competitive/ak47/bbbbbbbbbbbbbbbb/v.mdl',
+    'models/16competitive/deagle/cccccccccccccccc/v.mdl'
+  ]
+  assert.deepEqual(viewModelCandidates('models/16competitive/ak47/aaaaaaaaaaaaaaaa/p.mdl', new Map(), precached), [
+    'models/16competitive/ak47/aaaaaaaaaaaaaaaa/v.mdl',
+    'models/16competitive/ak47/bbbbbbbbbbbbbbbb/v.mdl',
+    'models/v_ak47.mdl'
+  ])
+})
+
+test('two skins of one weapon cannot be told apart, so the stock gun is used', () => {
+  const precached = [
+    'models/16competitive/ak47/bbbbbbbbbbbbbbbb/v.mdl',
+    'models/16competitive/ak47/dddddddddddddddd/v.mdl'
+  ]
+  assert.deepEqual(viewModelCandidates('models/16competitive/ak47/aaaaaaaaaaaaaaaa/p.mdl', new Map(), precached), [
+    'models/16competitive/ak47/aaaaaaaaaaaaaaaa/v.mdl',
+    'models/v_ak47.mdl'
+  ])
+})

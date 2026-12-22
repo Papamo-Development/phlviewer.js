@@ -96,6 +96,7 @@ export class ReelScene {
   private lastFollowedSequence: number | null = null
   private readonly flashes: MuzzleFlashes
   private readonly viewModelMap: ReadonlyMap<string, string>
+  private readonly precachedModels: readonly string[]
   /** Resolved first-person model per weapon model; null when none exists. */
   private readonly viewModelPaths = new Map<string, Promise<string | null>>()
   private readonly resolvedViewModels = new Map<string, string | null>()
@@ -108,10 +109,12 @@ export class ReelScene {
     width: number,
     height: number,
     assets: ReelAssets,
-    viewModels: ReadonlyMap<string, string> = new Map()
+    viewModels: ReadonlyMap<string, string> = new Map(),
+    precachedModels: readonly string[] = []
   ) {
     this.assets = assets
     this.viewModelMap = viewModels
+    this.precachedModels = precachedModels
     this.flashes = new MuzzleFlashes((path) => assets.file(path))
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true })
     this.renderer.setPixelRatio(1)
@@ -179,7 +182,7 @@ export class ReelScene {
     let pending = this.viewModelPaths.get(key)
     if (!pending) {
       pending = (async () => {
-        const candidates = viewModelCandidates(key, this.viewModelMap)
+        const candidates = viewModelCandidates(key, this.viewModelMap, this.precachedModels)
         for (const candidate of candidates) {
           if (await this.assets.model(candidate)) {
             this.resolvedViewModels.set(key, candidate)

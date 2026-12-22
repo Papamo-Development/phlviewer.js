@@ -13,7 +13,12 @@ export const WEAPON_AMMO: Record<string, [number, number]> = {
 
 /** Weapon name for a third-person model: `models/p_mp5.mdl` → `mp5navy`. */
 export const weaponFromModel = (model: string | null | undefined): string | null => {
-  const name = model?.replace(/\\/g, '/').match(/\/p_(?:shield_)?([a-z0-9]+)\.mdl$/i)?.[1]?.toLowerCase()
+  const path = model?.replace(/\\/g, '/')
+  const name = (
+    path?.match(/\/p_(?:shield_)?([a-z0-9]+)\.mdl$/i)?.[1] ??
+    // A skin: models/<set>/<weapon>/<hash>/p.mdl.
+    path?.match(/\/([a-z0-9]+)\/[a-f0-9]{8,}\/p\.mdl$/i)?.[1]
+  )?.toLowerCase()
   if (!name) return null
   return name === 'mp5' ? 'mp5navy' : name
 }
