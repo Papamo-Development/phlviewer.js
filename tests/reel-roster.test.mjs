@@ -40,6 +40,13 @@ test('a watcher is found by any name they used, ignoring case and clan tags', ()
   assert.equal(findReelPlayer(roster, ['', 'cruzr']), null)
 })
 
+test('a player moved to the other team and back is listed on the team they play for', () => {
+  const update = (time, team) => ({ type: 'player-update', time, player: 'demo-user:67', name: 'aflorencio', team })
+  const moved = { ...events, players: events.players.map((entry) => (entry.ref === 'demo-user:67' ? { ...entry, teams: ['ct', 'terrorist'] } : entry)) }
+  const roster = reelRoster({ ...moved, events: [update(0, 'ct'), update(1, 'terrorist'), update(2, 'ct')] })
+  assert.equal(roster[1].team, 'ct')
+})
+
 test('a player who tried another name and went back is listed under the name in use', () => {
   const update = (time, name) => ({ type: 'player-update', time, player: 'steam:76561199874245307', name })
   const roster = reelRoster({ ...events, events: [update(0, 'naiverum'), update(54, 'Langley'), update(54.2, 'naiverum')] })

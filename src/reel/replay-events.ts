@@ -85,6 +85,19 @@ const currentNames = (extracted: ExtractedMatchEvents): Map<string, string> => {
   return names
 }
 
+/**
+ * The team each player was last on. A player's `teams` lists each team once in
+ * order of first use, so its last entry is wrong for someone the server moved
+ * to the other team and back while it set the match up.
+ */
+const currentTeams = (extracted: ExtractedMatchEvents): Map<string, 'ct' | 'terrorist'> => {
+  const teams = new Map<string, 'ct' | 'terrorist'>()
+  for (const event of extracted.events) {
+    if (event.type === 'player-update' && event.team) teams.set(event.player, event.team)
+  }
+  return teams
+}
+
 export const describePlayer = (
   extracted: ExtractedMatchEvents,
   ref: string
@@ -113,6 +126,7 @@ export type ReelRosterPlayer = {
 /** Everyone who held a player slot with a name, in roster order. */
 export const reelRoster = (extracted: ExtractedMatchEvents): ReelRosterPlayer[] => {
   const current = currentNames(extracted)
+  const teams = currentTeams(extracted)
   return extracted.players
     .filter((player) => player.slots.length > 0 && player.names.some((name) => name))
     .map((player) => {
@@ -123,7 +137,7 @@ export const reelRoster = (extracted: ExtractedMatchEvents): ReelRosterPlayer[] 
         name,
         names,
         steamId64: player.steamId64,
-        team: player.teams[player.teams.length - 1] ?? null,
+        team: teams.get(player.ref) ?? player.teams[player.teams.length - 1] ?? null,
         bot: /^BOT\s/.test(name)
       }
     })
