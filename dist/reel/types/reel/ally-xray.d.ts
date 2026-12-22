@@ -17,6 +17,11 @@ export type XrayAlly = {
     groups: readonly THREE.Object3D[];
     /** World height below which the fill is red; null when the health is unknown. */
     redBelow: number | null;
+    /**
+     * World height below which nothing is drawn. Feet sink a little into the
+     * floor, which would otherwise count as hidden and outline every boot.
+     */
+    floor: number;
 };
 export declare class AllyXray {
     private readonly scene;

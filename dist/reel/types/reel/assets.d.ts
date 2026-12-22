@@ -13,6 +13,8 @@ export type LoadedStudioModel = {
     buffer: ArrayBuffer;
     /** Textures from the model, or from its companion `T.mdl` when it has none. */
     textures: StudioTexture[];
+    /** The companion texture file, which also holds the skin table. */
+    textureFile?: ArrayBuffer;
 };
 /** Caches game files and parsed models for one reel. */
 export declare class ReelAssets {

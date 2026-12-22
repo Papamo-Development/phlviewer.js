@@ -27,6 +27,8 @@ export type LoadedStudioModel = {
   buffer: ArrayBuffer
   /** Textures from the model, or from its companion `T.mdl` when it has none. */
   textures: StudioTexture[]
+  /** The companion texture file, which also holds the skin table. */
+  textureFile?: ArrayBuffer
 }
 
 /** Caches game files and parsed models for one reel. */
@@ -56,12 +58,18 @@ export class ReelAssets {
       pending = (async () => {
         const buffer = await this.file(key)
         if (!buffer) return null
-        const parsed = StudioModel.parse(key, buffer)
-        if (parsed.textures.length) return { buffer, textures: parsed.textures }
-        // Large GoldSrc models keep their textures in a separate `nameT.mdl`.
-        const textureBuffer = await this.file(key.replace(/\.mdl$/, 't.mdl'))
-        const textures = textureBuffer ? StudioModel.parse(key, textureBuffer).textures : []
-        return { buffer, textures }
+        try {
+          const parsed = StudioModel.parse(key, buffer)
+          if (parsed.textures.length) return { buffer, textures: parsed.textures }
+          // Large GoldSrc models keep their textures in a separate `nameT.mdl`.
+          const textureFile = (await this.file(key.replace(/\.mdl$/, 't.mdl'))) ?? undefined
+          const textures = textureFile ? StudioModel.parse(key, buffer, textureFile).textures : []
+          return { buffer, textures, textureFile }
+        } catch (error) {
+          // One unreadable model must not stop the replay: it is left out.
+          console.warn('[reel] unreadable model', key, error)
+          return null
+        }
       })()
       this.models.set(key, pending)
     }
@@ -72,7 +80,7 @@ export class ReelAssets {
   async instance(path: string): Promise<{ model: StudioModel; textures: StudioTexture[] } | null> {
     const loaded = await this.model(path)
     if (!loaded) return null
-    return { model: StudioModel.parse(path, loaded.buffer), textures: loaded.textures }
+    return { model: StudioModel.parse(path, loaded.buffer, loaded.textureFile), textures: loaded.textures }
   }
 }
 

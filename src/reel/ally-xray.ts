@@ -19,6 +19,11 @@ export type XrayAlly = {
   groups: readonly THREE.Object3D[]
   /** World height below which the fill is red; null when the health is unknown. */
   redBelow: number | null
+  /**
+   * World height below which nothing is drawn. Feet sink a little into the
+   * floor, which would otherwise count as hidden and outline every boot.
+   */
+  floor: number
 }
 
 const FILL = new THREE.Color(0.02, 0.035, 0.07)
@@ -56,11 +61,13 @@ void main() {
 uniform vec3 fill;
 uniform vec3 hurt;
 uniform float redBelow;
+uniform float floorHeight;
 varying float vHeight;
 void main() {
+  if (vHeight < floorHeight) discard;
   gl_FragColor = vHeight < redBelow ? vec4(hurt, 0.8) : vec4(fill, 0.78);
 }`,
-    uniforms: { fill: { value: FILL }, hurt: { value: HURT }, redBelow: { value: -1e9 } },
+    uniforms: { fill: { value: FILL }, hurt: { value: HURT }, redBelow: { value: -1e9 }, floorHeight: { value: -1e9 } },
     side: THREE.DoubleSide,
     transparent: true,
     depthTest: false,
@@ -90,21 +97,27 @@ export class AllyXray {
     vertexShader: `
 uniform vec2 shift;
 uniform vec2 resolution;
+varying float vHeight;
 void main() {
+  vHeight = (modelMatrix * vec4(position, 1.0)).z;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   gl_Position.xy += shift * 2.0 / resolution * gl_Position.w;
 }`,
     fragmentShader: `
 uniform vec3 color;
 uniform float opacity;
+uniform float floorHeight;
+varying float vHeight;
 void main() {
+  if (vHeight < floorHeight) discard;
   gl_FragColor = vec4(color, opacity);
 }`,
     uniforms: {
       shift: { value: new THREE.Vector2() },
       resolution: { value: this.resolution },
       color: { value: RIM },
-      opacity: { value: 1 }
+      opacity: { value: 1 },
+      floorHeight: { value: -1e9 }
     },
     side: THREE.DoubleSide,
     transparent: true,
@@ -133,6 +146,14 @@ void main() {
           proxy.matrix.copy(source.matrixWorld)
           const fill = this.fills.get(source) as THREE.ShaderMaterial
           fill.uniforms.redBelow.value = ally.redBelow ?? -1e9
+          fill.uniforms.floorHeight.value = ally.floor
+          // The rim is one material for every ally, so each mesh sets its own floor.
+          proxy.onBeforeRender = (_renderer, _scene, _camera, _geometry, material) => {
+            const uniform = (material as THREE.ShaderMaterial).uniforms?.floorHeight
+            if (!uniform || material !== this.rim) return
+            uniform.value = ally.floor
+            ;(material as THREE.ShaderMaterial).uniformsNeedUpdate = true
+          }
           this.scene.add(proxy)
           meshes.push({ proxy, fill })
         })

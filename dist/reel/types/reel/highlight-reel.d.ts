@@ -204,6 +204,16 @@ export declare class HighlightReel {
     timeline(): TimelineData;
     private render;
     /** Everyone's state for the observer's HUD at a demo time. */
+    /**
+     * The player the frame is seen through. It is the followed player while
+     * they are alive, and for the first seconds after they die, as in the game.
+     * After that, or while they are not in the match yet, it is a living
+     * teammate, or else any living player, kept until that player dies too.
+     */
+    private eyes;
+    private followedAliveAt;
+    private standIn;
+    private followedTeam;
     private spectatorData;
     /**
      * Renders every frame at a fixed rate and encodes H.264 into an MP4 with

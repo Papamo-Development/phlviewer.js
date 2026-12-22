@@ -52,6 +52,8 @@ type ViewModelState = Attached & {
 const toRadians = (degrees: number): number => (degrees * Math.PI) / 180
 
 export type CameraMode = 'first' | 'third' | 'free'
+/** Units above the soles left out of the see-through outline: models stand slightly in the floor. */
+const XRAY_FLOOR_CLEARANCE = 6
 const THIRD_PERSON_DISTANCE = 120
 
 /** A player's feet and height in world units: the origin is the middle of the hull. */
@@ -673,7 +675,8 @@ export class ReelScene {
       allies.push({
         groups: visual.weapon ? [visual.studio.group, visual.weapon.studio.group] : [visual.studio.group],
         // Full health has no red at all, not a sliver at the soles.
-        redBelow: health === undefined || health >= 100 ? null : feet + height * (1 - Math.max(health, 0) / 100)
+        redBelow: health === undefined || health >= 100 ? null : feet + height * (1 - Math.max(health, 0) / 100),
+        floor: feet + XRAY_FLOOR_CLEARANCE
       })
     }
     return allies

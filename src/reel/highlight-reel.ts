@@ -90,6 +90,8 @@ const WARM_UP = 1
 /** Sampling step when replaying a round's shots and reloads for the ammo count. */
 const AMMO_STEP = 0.05
 const WARM_UP_STEP = 1 / 30
+/** Seconds the view stays with a player who just died before it moves to someone alive. */
+const DEATH_VIEW_TIME = 3
 
 /**
  * A player's best plays from one demo, drawn first-person with a HUD into a
@@ -372,6 +374,8 @@ export class HighlightReel {
     this.endBackground = null
     // Another clip key, so the next frame replays the round for the new player.
     this.currentClip = Number.NaN
+    this.followedAliveAt = Number.NEGATIVE_INFINITY
+    this.standIn = null
     this.setEndCard(this.endCardAsked)
     this.scene.placeFreeBehindFollowed()
   }
@@ -569,24 +573,29 @@ export class HighlightReel {
     }
     const sample = this.session.sample(demoTime)
     this.track(sample)
-    await this.scene.prepare(sample, this.followed)
-    this.scene.render(sample, this.followed, Math.max(demoTime - this.lastDemoTime, 0))
+    // Whose eyes the frame is seen through: the followed player, or someone
+    // else while they are dead or not in the match yet.
+    const eyes = this.eyes(sample, demoTime)
+    const standIn = eyes !== this.followed
+    await this.scene.prepare(sample, eyes)
+    this.scene.render(sample, eyes, Math.max(demoTime - this.lastDemoTime, 0))
     this.lastDemoTime = demoTime
 
     const { width, height } = this.canvas
     this.context.drawImage(this.glCanvas, 0, 0, width, height)
-    const me = sample.players.find((player) => player.entityIndex === this.followed)
+    const me = sample.players.find((player) => player.entityIndex === eyes)
     const weapon = me?.alive ? weaponFromModel(me.weaponModel) : null
-    const exact = this.hudOverrides?.(demoTime) ?? null
-    const estimated = this.ammo.get(weapon)
+    // The server's numbers and the ammo count are the followed player's own.
+    const exact = standIn ? null : this.hudOverrides?.(demoTime) ?? null
+    const estimated = standIn ? null : this.ammo.get(weapon)
     const firstPerson = this.cameraView === 'first'
     // The player's own HUD: never with the observer's, and not in a free camera.
     const ownHud = !this.spectator && this.cameraView !== 'free'
     this.rows = this.spectator
-      ? drawSpectatorHud(this.context, width, height, this.spectatorData(sample, demoTime, roundNumber), this.killIcons, this.scene.radar())
+      ? drawSpectatorHud(this.context, width, height, this.spectatorData(sample, demoTime, roundNumber, eyes), this.killIcons, this.scene.radar())
       : []
     if (ownHud) drawGameHud(this.context, width, height, this.killIcons, {
-      health: exact?.health ?? (me ? (me.alive ? sample.hud.health[this.followed] ?? 100 : 0) : null),
+      health: exact?.health ?? (me ? (me.alive ? sample.hud.health[eyes] ?? 100 : 0) : null),
       armor: exact?.armor ?? null,
       helmet: exact?.helmet ?? false,
       money: exact?.money ?? null,
@@ -594,24 +603,55 @@ export class HighlightReel {
       weapon,
       roundTimeLeft: sample.hud.roundTimeLeft,
       bombPlanted: sample.hud.bombPlanted,
-      damage: me?.alive ? damageAt(this.damageHits, demoTime) : [0, 0, 0, 0]
+      damage: me?.alive && !standIn ? damageAt(this.damageHits, demoTime) : [0, 0, 0, 0]
     })
     // A flashbang shows as an indicator of how long the blindness lasts, not
     // as a white screen, so the viewer still sees the play.
     const blindness = ownHud && firstPerson && me?.alive ? this.scene.blindness(demoTime) : null
-    drawAllyTags(this.context, width, height, this.scene.allyTags(sample, this.followed, width, height), this.killIcons)
+    drawAllyTags(this.context, width, height, this.scene.allyTags(sample, eyes, width, height), this.killIcons)
     if (blindness) drawBlindIndicator(this.context, width, height, blindness, this.scene.whiteout(demoTime))
     drawHud(this.context, width, height, sample, {
       clip,
       roundLabel: this.roundLabels.get(roundNumber) ?? roundNumber,
-      playerName: this.playerName,
+      playerName: standIn && me?.name ? me.name : this.playerName,
       index: index + 1,
       total: this.clips.length
     }, this.watermark, this.killIcons, this.labels && !this.spectator, firstPerson)
   }
 
   /** Everyone's state for the observer's HUD at a demo time. */
-  private spectatorData(sample: ReplayFrameSample, demoTime: number, roundNumber: number): SpectatorHudData {
+  /**
+   * The player the frame is seen through. It is the followed player while
+   * they are alive, and for the first seconds after they die, as in the game.
+   * After that, or while they are not in the match yet, it is a living
+   * teammate, or else any living player, kept until that player dies too.
+   */
+  private eyes(sample: ReplayFrameSample, demoTime: number): number {
+    const alive = (slot: number): boolean => sample.players.some((player) => player.entityIndex === slot && player.alive)
+    if (alive(this.followed)) {
+      this.followedAliveAt = demoTime
+      this.standIn = null
+      return this.followed
+    }
+    const sinceAlive = demoTime - this.followedAliveAt
+    if (sinceAlive >= 0 && sinceAlive < DEATH_VIEW_TIME) return this.followed
+    if (this.standIn !== null && alive(this.standIn)) return this.standIn
+    this.followedTeam ??= { player: this.player, team: reelRoster(this.session.matchEvents).find((entry) => entry.ref === this.player)?.team ?? null }
+    if (this.followedTeam.player !== this.player) {
+      this.followedTeam = { player: this.player, team: reelRoster(this.session.matchEvents).find((entry) => entry.ref === this.player)?.team ?? null }
+    }
+    const team = this.followedTeam.team
+    const living = sample.players.filter((player) => player.alive && player.entityIndex !== this.followed)
+    const choice = living.find((player) => team !== null && teamOfModel(player.model) === team) ?? living[0]
+    this.standIn = choice?.entityIndex ?? null
+    return this.standIn ?? this.followed
+  }
+
+  private followedAliveAt = Number.NEGATIVE_INFINITY
+  private standIn: number | null = null
+  private followedTeam: { player: string; team: 'ct' | 'terrorist' | null } | null = null
+
+  private spectatorData(sample: ReplayFrameSample, demoTime: number, roundNumber: number, eyes: number): SpectatorHudData {
     // Who holds each slot comes from the match record, so players who are dead
     // or out of the frame at this moment are listed too.
     const seen = new Map<number, { name: string; team: 'ct' | 'terrorist'; ref: string | null }>()
@@ -655,7 +695,7 @@ export class HighlightReel {
           kills: kills.get(index) ?? 0,
           deaths: deaths.get(index) ?? 0,
           icon: held ? killIconName(held) : null,
-          followed: index === this.followed,
+          followed: index === eyes,
           position: player
             ? { x: player.transform.origin[0], y: player.transform.origin[1], yaw: player.transform.angles[1] }
             : null

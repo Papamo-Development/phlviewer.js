@@ -51,6 +51,50 @@ type StudioBonePoses = {
 
 const LOOPING = 1
 
+/**
+ * A model file's textures and skin table. Large GoldSrc models keep both in a
+ * separate `nameT.mdl` with the same header layout.
+ */
+const readTextures = (buffer: ArrayBuffer): { textures: StudioTexture[]; skinReferences: number[] } => {
+  const view = new DataView(buffer)
+  const bytes = new Uint8Array(buffer)
+  const i32 = (offset: number) => view.getInt32(offset, true)
+  const u16 = (offset: number) => view.getUint16(offset, true)
+  const str = (offset: number, length: number) => {
+    let end = offset
+    while (end < offset + length && bytes[end] !== 0) end++
+    return new TextDecoder().decode(bytes.subarray(offset, end))
+  }
+  const textures: StudioTexture[] = []
+  const textureCount = i32(180)
+  const textureIndex = i32(184)
+  for (let i = 0; i < textureCount; i++) {
+    const offset = textureIndex + i * 80
+    const flags = i32(offset + 64)
+    const width = i32(offset + 68)
+    const height = i32(offset + 72)
+    const dataIndex = i32(offset + 76)
+    const paletteIndex = dataIndex + width * height
+    const data = new Uint8Array(width * height * 4)
+    for (let pixel = 0; pixel < width * height; pixel++) {
+      const color = bytes[dataIndex + pixel]
+      data[pixel * 4] = bytes[paletteIndex + color * 3]
+      data[pixel * 4 + 1] = bytes[paletteIndex + color * 3 + 1]
+      data[pixel * 4 + 2] = bytes[paletteIndex + color * 3 + 2]
+      data[pixel * 4 + 3] = (flags & 0x40) !== 0 && color === 255 ? 0 : 255
+    }
+    textures.push({ name: str(offset, 64), flags, width, height, data })
+  }
+
+  const skinReferences: number[] = []
+  const skinReferenceCount = i32(192)
+  const skinIndex = i32(200)
+  for (let i = 0; i < skinReferenceCount; i++) {
+    skinReferences.push(u16(skinIndex + i * 2))
+  }
+  return { textures, skinReferences }
+}
+
 export class StudioModel {
   name: string
   textures: StudioTexture[]
@@ -339,12 +383,11 @@ export class StudioModel {
     }
   }
 
-  static parse(name: string, buffer: ArrayBuffer) {
+  static parse(name: string, buffer: ArrayBuffer, textureFile?: ArrayBuffer) {
     const view = new DataView(buffer)
     const bytes = new Uint8Array(buffer)
     const i32 = (offset: number) => view.getInt32(offset, true)
     const i16 = (offset: number) => view.getInt16(offset, true)
-    const u16 = (offset: number) => view.getUint16(offset, true)
     const f32 = (offset: number) => view.getFloat32(offset, true)
     const str = (offset: number, length: number) => {
       let result = ''
@@ -411,33 +454,10 @@ export class StudioModel {
       })
     }
 
-    const textures: StudioTexture[] = []
-    const textureCount = i32(180)
-    const textureIndex = i32(184)
-    for (let i = 0; i < textureCount; i++) {
-      const offset = textureIndex + i * 80
-      const flags = i32(offset + 64)
-      const width = i32(offset + 68)
-      const height = i32(offset + 72)
-      const dataIndex = i32(offset + 76)
-      const paletteIndex = dataIndex + width * height
-      const data = new Uint8Array(width * height * 4)
-      for (let pixel = 0; pixel < width * height; pixel++) {
-        const color = bytes[dataIndex + pixel]
-        data[pixel * 4] = bytes[paletteIndex + color * 3]
-        data[pixel * 4 + 1] = bytes[paletteIndex + color * 3 + 1]
-        data[pixel * 4 + 2] = bytes[paletteIndex + color * 3 + 2]
-        data[pixel * 4 + 3] = (flags & 0x40) !== 0 && color === 255 ? 0 : 255
-      }
-      textures.push({ name: str(offset, 64), flags, width, height, data })
-    }
-
-    const skinReferences: number[] = []
-    const skinReferenceCount = i32(192)
-    const skinIndex = i32(200)
-    for (let i = 0; i < skinReferenceCount; i++) {
-      skinReferences.push(u16(skinIndex + i * 2))
-    }
+    // Meshes need the texture sizes and skin table; a model without its own
+    // takes them from its texture file when one is given.
+    const own = readTextures(buffer)
+    const { textures, skinReferences } = own.textures.length || !textureFile ? own : readTextures(textureFile)
 
     const meshData = new Map<number, { positions: number[]; boneIndices: number[]; vertices: number[] }>()
     const bodyPartCount = i32(204)
@@ -481,7 +501,7 @@ export class StudioModel {
               f32(vertexIndex + item.vertex * 12 + 8)
             )
             output.boneIndices.push(bytes[vertexBoneIndex + item.vertex])
-            output.vertices.push(0, 0, 0, item.s / textures[texture].width, item.t / textures[texture].height)
+            output.vertices.push(0, 0, 0, item.s / (textures[texture]?.width ?? 1), item.t / (textures[texture]?.height ?? 1))
           }
 
           for (let i = 2; i < count; i++) {

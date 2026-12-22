@@ -58,6 +58,6 @@ export declare class StudioModel {
     updateVerticesMerged(parentModel: StudioModel, sequenceIndex?: number, frame?: number): void;
     getAttachmentPosition(index: number, output?: vec3): import("gl-matrix").IndexedCollection | null;
     private skinVertices;
-    static parse(name: string, buffer: ArrayBuffer): StudioModel;
+    static parse(name: string, buffer: ArrayBuffer, textureFile?: ArrayBuffer): StudioModel;
 }
 export {};
