@@ -93,6 +93,7 @@ export type TempEntity = {
   color?: number
   amount?: number
   count?: number
+  radius?: number
   speed?: number
   randomVelocity?: number
   randomization?: number
@@ -146,7 +147,6 @@ const fixedPayloadLengths: Partial<Record<TempEntityType, number>> = {
   [TempEntityType.Spray]: 18,
   [TempEntityType.PlayerSprites]: 5,
   [TempEntityType.ParticleBurst]: 10,
-  [TempEntityType.FireField]: 9,
   [TempEntityType.PlayerAttachment]: 7,
   [TempEntityType.KillPlayerAttachments]: 1,
   [TempEntityType.MultiGunshot]: 18,
@@ -175,6 +175,15 @@ export const readTempEntity = (reader: TempEntityBinaryReader): TempEntity => {
       data.scale = reader.ub() / 10
       data.frameRate = reader.ub()
       data.flags = reader.ub()
+      break
+    // coord[3], short radius, short sprite, byte count, byte flags, byte life (0.1 s).
+    case TempEntityType.FireField:
+      data.position = readPosition(reader)
+      data.radius = reader.s()
+      data.modelIndex = reader.us()
+      data.count = reader.ub()
+      data.flags = reader.ub()
+      data.life = reader.ub() / 10
       break
     case TempEntityType.Smoke:
       data.position = readPosition(reader)

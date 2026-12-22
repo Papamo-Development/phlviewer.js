@@ -2,7 +2,7 @@ import { Reader } from '../Reader.ts'
 import { Replay } from '../Replay/Replay.ts'
 import { ReplayFrameCursor } from '../Replay/ReplayFrameCursor.ts'
 import { ReplayEntitySampler } from '../Replay/ReplayEntitySampler.ts'
-import type { ReplayState } from '../Replay/ReplayState.ts'
+import type { ReplayState, WorldEffect } from '../Replay/ReplayState.ts'
 import type { EntityTransform } from '../Replay/EntityTransform.ts'
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts'
 import { resolveWeaponEventEntityIndex } from '../Replay/WeaponEffects.ts'
@@ -75,12 +75,21 @@ export type ReplayObjectFrame = {
 }
 
 /** World models drawn besides the players: `models/w_*.mdl`, as the game names them. */
+/** The longest effect: a smoke cloud lasts about 18 seconds in CS 1.6. */
+export const EFFECT_MEMORY = 20
+
 const OBJECT_MODEL = /^models\/w_[a-z0-9_.-]+\.mdl$/
 
 export type ReplayFrameSample = {
   time: number
   players: ReplayPlayerFrame[]
   objects: ReplayObjectFrame[]
+  /**
+   * Grenade effects that began since the previous sample. After a seek, also
+   * those that began up to `EFFECT_MEMORY` seconds before, since a smoke
+   * cloud is still there.
+   */
+  effects: WorldEffect[]
   /** Entity indices that fired a weapon since the previous sample. */
   shooters: number[]
   /** The weapon events behind `shooters`. */
@@ -122,6 +131,7 @@ export class ReplaySession {
   private sampler: ReplayEntitySampler | null = null
   private mapIndex = 0
   private seenWeaponEvents = 0
+  private seenEffects = 0
   /**
    * User message definitions for decoding. Object.assign keeps the named
    * `maxPlayers` and `isHltv` entries that an array spread would drop.
@@ -255,6 +265,8 @@ export class ReplaySession {
     ))
     this.sampler = new ReplayEntitySampler(maps, cursor, state, time, mapIndex, objectModels)
     this.seenWeaponEvents = state.weaponEvents.length
+    const firstEffect = state.effects.findIndex((effect) => effect.time >= time - EFFECT_MEMORY)
+    this.seenEffects = firstEffect < 0 ? state.effects.length : firstEffect
   }
 
   /** Samples the replay at `time`; times must not go backwards without a seek. */
@@ -302,6 +314,8 @@ export class ReplaySession {
       })
     }
 
+    const effects = state.effects.slice(this.seenEffects).filter((effect) => effect.time <= time)
+    this.seenEffects += effects.length
     const objects: ReplayObjectFrame[] = []
     for (let index = state.maxPlayers + 1; index < transforms.length; index++) {
       const transform = transforms[index]
@@ -317,6 +331,7 @@ export class ReplaySession {
       time,
       players,
       objects,
+      effects,
       shooters: [...shooters],
       shots,
       deathNotices: state.deathNotices.filter((notice) => notice.expiresAt >= time),

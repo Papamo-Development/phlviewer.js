@@ -26,6 +26,7 @@ import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
 import type { ReplayFrameSample } from './replay-session.ts'
 import { ReelScene } from './reel-scene.ts'
 import { drawHud } from './reel-hud.ts'
+import { drawBlindIndicator } from './blind-indicator.ts'
 
 /** Exact HUD values from outside the demo, such as an AMXX sidecar file. */
 export type HudOverrides = Partial<{
@@ -462,6 +463,10 @@ export class HighlightReel {
       bombPlanted: sample.hud.bombPlanted,
       damage: me?.alive ? damageAt(this.damageHits, demoTime) : [0, 0, 0, 0]
     })
+    // A flashbang shows as an indicator of how long the blindness lasts, not
+    // as a white screen, so the viewer still sees the play.
+    const blindness = me?.alive ? this.scene.blindness(demoTime) : null
+    if (blindness) drawBlindIndicator(this.context, width, height, blindness, this.scene.whiteout(demoTime))
     drawHud(this.context, width, height, sample, {
       clip,
       roundLabel: this.roundLabels.get(roundNumber) ?? roundNumber,

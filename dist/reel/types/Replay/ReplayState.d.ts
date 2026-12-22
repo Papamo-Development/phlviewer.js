@@ -36,6 +36,34 @@ export type HudState = {
     };
     bombPlantedAt: number | null;
 };
+export type WorldEffect = {
+    kind: 'sprite';
+    time: number;
+    position: number[];
+    sprite: string;
+    scale: number;
+    frameRate: number;
+    additive: boolean;
+} | {
+    kind: 'flashbang' | 'smoke-grenade';
+    time: number;
+    position: number[];
+}
+/**
+ * TE_FIREFIELD: `count` sprites scattered in a cube of half-size `radius`
+ * (flat when `flags` has 16, TEFIRE_FLAG_PLANAR), each living `life` seconds.
+ * The 1.6 Competitive plugin builds its smoke grenade cloud from these.
+ */
+ | {
+    kind: 'field';
+    time: number;
+    position: number[];
+    sprite: string;
+    radius: number;
+    count: number;
+    flags: number;
+    life: number;
+};
 export declare class ReplayState {
     cameraPos: any[];
     cameraRot: any[];
@@ -50,6 +78,7 @@ export declare class ReplayState {
     chatMessages: ChatMessage[];
     hudMessages: HudMessage[];
     brokenBrushPositions: number[][];
+    effects: WorldEffect[];
     lastRoundTime: number | null;
     lastRoundTimeAt: number;
     maxPlayers: number;
@@ -60,6 +89,8 @@ export declare class ReplayState {
     private getWeaponName;
     private resumeReadyZooms;
     private handleBoltActionShot;
+    /** A smoke grenade going off: the client builds the cloud from this event alone. */
+    private noteSmokeGrenade;
     private handleWeaponEvent;
     feedFrame(frame: any, modelResources?: any[], soundResources?: any[], eventResources?: any[]): void;
     clone(): ReplayState;

@@ -135,6 +135,24 @@ const readMessageString = (payload: Uint8Array, start: number): [string, number]
   return [String.fromCharCode(...payload.subarray(start, end)), end + 1]
 }
 
+/**
+ * A grenade's mark on the world, as the demo records it: the engine's
+ * explosion and smoke sprites (TE_EXPLOSION, TE_SMOKE), a smoke grenade's
+ * createsmoke event, and a flashbang's detonation sound. The client draws the
+ * flash and the smoke cloud itself, so the demo only says where and when.
+ */
+const FLASHBANG_SOUND = /(^|\/)flashbang-[12]\.wav$|^16competitive\/flashbang\/[^/]+\/action\.wav$/i
+
+export type WorldEffect =
+  | { kind: 'sprite'; time: number; position: number[]; sprite: string; scale: number; frameRate: number; additive: boolean }
+  | { kind: 'flashbang' | 'smoke-grenade'; time: number; position: number[] }
+  /**
+   * TE_FIREFIELD: `count` sprites scattered in a cube of half-size `radius`
+   * (flat when `flags` has 16, TEFIRE_FLAG_PLANAR), each living `life` seconds.
+   * The 1.6 Competitive plugin builds its smoke grenade cloud from these.
+   */
+  | { kind: 'field'; time: number; position: number[]; sprite: string; radius: number; count: number; flags: number; life: number }
+
 export class ReplayState {
   cameraPos: any[]
   cameraRot: any[]
@@ -149,6 +167,7 @@ export class ReplayState {
   chatMessages: ChatMessage[]
   hudMessages: HudMessage[]
   brokenBrushPositions: number[][]
+  effects: WorldEffect[]
   lastRoundTime: number | null
   lastRoundTimeAt: number
   maxPlayers: number
@@ -170,6 +189,7 @@ export class ReplayState {
       this.chatMessages = JSON.parse(JSON.stringify(obj.chatMessages ?? []))
       this.hudMessages = JSON.parse(JSON.stringify(obj.hudMessages ?? []))
       this.brokenBrushPositions = JSON.parse(JSON.stringify(obj.brokenBrushPositions ?? []))
+      this.effects = JSON.parse(JSON.stringify(obj.effects ?? []))
       this.lastRoundTime = obj.lastRoundTime ?? null
       this.lastRoundTimeAt = obj.lastRoundTimeAt ?? 0
       this.maxPlayers = obj.maxPlayers ?? 32
@@ -189,6 +209,7 @@ export class ReplayState {
       this.chatMessages = []
       this.hudMessages = []
       this.brokenBrushPositions = []
+      this.effects = []
       this.lastRoundTime = null
       this.lastRoundTimeAt = 0
       this.maxPlayers = 32
@@ -254,6 +275,16 @@ export class ReplayState {
       readyAt: time + resumeDelay,
       weapon
     }
+  }
+
+  /** A smoke grenade going off: the client builds the cloud from this event alone. */
+  private noteSmokeGrenade(event: any, time: number, eventResources: any[]) {
+    const name = String(eventResources.find((resource: any) => resource.index === event.index)?.name ?? '')
+    if (!/(^|[\\/])createsmoke\.sc$/i.test(name)) return
+    // Only the first event makes the cloud; the game repeats it with bparam2 set.
+    if (event.delta?.bparam2) return
+    const origin = [event.delta?.['origin[0]'], event.delta?.['origin[1]'], event.delta?.['origin[2]']].map(Number)
+    if (origin.every(Number.isFinite)) this.effects.push({ kind: 'smoke-grenade', time, position: origin })
   }
 
   private handleWeaponEvent(event: any, time: number, modelResources: any[], eventResources: any[]) {
@@ -349,6 +380,14 @@ export class ReplayState {
           }
           if (message.type === SVC.SOUND) {
             const soundName = soundResources.find((sound: any) => sound.index === message.data.soundIndex)?.name ?? ''
+            // Stock, 1.6 Competitive default (16competitive/default/) or a skin's own detonation sound.
+            if (FLASHBANG_SOUND.test(soundName.replace(/\\/g, '/')) && Number.isFinite(message.data.xPosition)) {
+              this.effects.push({
+                kind: 'flashbang',
+                time: frame.time,
+                position: [message.data.xPosition, message.data.yPosition, message.data.zPosition]
+              })
+            }
             if (/^weapons[\\/]zoom\.wav$/i.test(soundName)) {
               const entityIndex = message.data.entityIndex
               const cycle = WEAPON_FOV_CYCLES[this.getWeaponName(entityIndex, modelResources)]
@@ -426,6 +465,32 @@ export class ReplayState {
           if (message.type === SVC.TEMPENTITY && [104, 109, 116, 117, 118].includes(message.data.type)) {
             this.decals.push(JSON.parse(JSON.stringify(message.data)))
           }
+          // TE_EXPLOSION (3) is additive unless flag 2 (TE_EXPLFLAG_NOADDITIVE); TE_SMOKE (5) is not.
+          if (message.type === SVC.TEMPENTITY && (message.data.type === 3 || message.data.type === 5) && message.data.position) {
+            const sprite = String(modelResources.find((model: any) => model.index === message.data.modelIndex)?.name ?? '')
+            if (sprite) this.effects.push({
+              kind: 'sprite',
+              time: frame.time,
+              position: [...message.data.position],
+              sprite: sprite.replace(/\\/g, '/').toLowerCase(),
+              scale: Number(message.data.scale) || 1,
+              frameRate: Number(message.data.frameRate) || 10,
+              additive: message.data.type === 3 && (Number(message.data.flags) & 2) === 0
+            })
+          }
+          if (message.type === SVC.TEMPENTITY && message.data.type === 123 && message.data.position) {
+            const sprite = String(modelResources.find((model: any) => model.index === message.data.modelIndex)?.name ?? '')
+            if (sprite) this.effects.push({
+              kind: 'field',
+              time: frame.time,
+              position: [...message.data.position],
+              sprite: sprite.replace(/\\/g, '/').toLowerCase(),
+              radius: Number(message.data.radius) || 0,
+              count: Number(message.data.count) || 1,
+              flags: Number(message.data.flags) || 0,
+              life: Number(message.data.life) || 0.1
+            })
+          }
           if (message.type === SVC.TEMPENTITY && message.data.type === 108 && message.data.position) {
             const position = message.data.position as number[]
             if (!this.brokenBrushPositions.some((existing) => Math.hypot(
@@ -436,6 +501,7 @@ export class ReplayState {
           }
           if (message.type === SVC.EVENT) {
             for (const event of message.data.events) {
+              this.noteSmokeGrenade(event, frame.time, eventResources)
               this.handleWeaponEvent(event, frame.time, modelResources, eventResources)
               this.weaponEvents.push({ ...JSON.parse(JSON.stringify(event)), tick: frame.tick })
             }

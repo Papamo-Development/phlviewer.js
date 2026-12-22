@@ -26,6 +26,10 @@ export declare class ReelScene {
     /** Thrown grenades, dropped weapons and the bomb, by entity index. */
     private readonly objects;
     private readonly pendingObjects;
+    private effects;
+    /** The map's geometry alone, for line-of-sight tests. */
+    private mapGroup;
+    private readonly raycaster;
     private readonly pending;
     private viewModel;
     private lastShot;
@@ -58,6 +62,16 @@ export declare class ReelScene {
     private updateWeapon;
     private drawPlayers;
     private updateViewModel;
+    /** How white a flashbang has turned the followed player's screen at `time`: 0 to 1. */
+    whiteout(time: number): number;
+    /** How long the followed player stays blinded after `time`, if they are. */
+    blindness(time: number): {
+        remaining: number;
+        total: number;
+    } | null;
+    private worldEffects;
+    /** Distance and facing from the camera to `point`, or null when a wall is in the way. */
+    private view;
     /** Draws the sample as seen by entity `followed`. `dt` is the time since the last draw. */
     render(sample: ReplayFrameSample, followed: number, dt: number): void;
     dispose(): void;

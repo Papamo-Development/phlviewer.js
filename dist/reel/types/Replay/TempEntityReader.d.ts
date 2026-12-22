@@ -89,6 +89,7 @@ export type TempEntity = {
     color?: number;
     amount?: number;
     count?: number;
+    radius?: number;
     speed?: number;
     randomVelocity?: number;
     randomization?: number;

@@ -1,4 +1,4 @@
-import type { ReplayState } from '../Replay/ReplayState.ts';
+import type { ReplayState, WorldEffect } from '../Replay/ReplayState.ts';
 import type { EntityTransform } from '../Replay/EntityTransform.ts';
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts';
 export type ReplayPlayerFrame = {
@@ -62,10 +62,19 @@ export type ReplayObjectFrame = {
     transform: EntityTransform;
     entity: any;
 };
+/** World models drawn besides the players: `models/w_*.mdl`, as the game names them. */
+/** The longest effect: a smoke cloud lasts about 18 seconds in CS 1.6. */
+export declare const EFFECT_MEMORY = 20;
 export type ReplayFrameSample = {
     time: number;
     players: ReplayPlayerFrame[];
     objects: ReplayObjectFrame[];
+    /**
+     * Grenade effects that began since the previous sample. After a seek, also
+     * those that began up to `EFFECT_MEMORY` seconds before, since a smoke
+     * cloud is still there.
+     */
+    effects: WorldEffect[];
     /** Entity indices that fired a weapon since the previous sample. */
     shooters: number[];
     /** The weapon events behind `shooters`. */
@@ -103,6 +112,7 @@ export declare class ReplaySession {
     private sampler;
     private mapIndex;
     private seenWeaponEvents;
+    private seenEffects;
     /**
      * User message definitions for decoding. Object.assign keeps the named
      * `maxPlayers` and `isHltv` entries that an array spread would drop.

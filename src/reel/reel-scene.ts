@@ -3,6 +3,7 @@ import type { Bsp } from '../Bsp.ts'
 import type { StudioModel } from '../Parsers/StudioModel.ts'
 import { buildWorld } from './world.ts'
 import { MuzzleFlashes, sequenceMuzzleFlash } from './muzzle-flash.ts'
+import { WorldEffects } from './world-effects.ts'
 import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
 import { StudioObject } from './studio-object.ts'
 import { ReelAssets, viewModelCandidates } from './assets.ts'
@@ -85,6 +86,10 @@ export class ReelScene {
   /** Thrown grenades, dropped weapons and the bomb, by entity index. */
   private readonly objects = new Map<number, { path: string; studio: StudioObject }>()
   private readonly pendingObjects = new Set<string>()
+  private effects: WorldEffects | null = null
+  /** The map's geometry alone, for line-of-sight tests. */
+  private mapGroup: THREE.Object3D | null = null
+  private readonly raycaster = new THREE.Raycaster()
   private readonly pending = new Set<string>()
   private viewModel: ViewModelState | null = null
   private lastShot = -Infinity
@@ -146,6 +151,7 @@ export class ReelScene {
   setMap(bsp: Bsp, wads: ArrayBuffer[]): string[] {
     const { group, missingTextures } = buildWorld(bsp, wads)
     this.world.add(group)
+    this.mapGroup = group
     return missingTextures
   }
 
@@ -163,6 +169,7 @@ export class ReelScene {
     }
     for (const object of sample.objects) loads.push(this.ensureObject(object.entityIndex, object.model))
     loads.push(this.flashes.ready())
+    loads.push(this.worldEffects().prepare(sample.effects))
     await Promise.all(loads)
   }
 
@@ -438,6 +445,39 @@ export class ReelScene {
     }
   }
 
+  /** How white a flashbang has turned the followed player's screen at `time`: 0 to 1. */
+  whiteout(time: number): number {
+    return this.effects?.whiteout(time) ?? 0
+  }
+
+  /** How long the followed player stays blinded after `time`, if they are. */
+  blindness(time: number): { remaining: number; total: number } | null {
+    return this.effects?.blindness(time) ?? null
+  }
+
+  private worldEffects(): WorldEffects {
+    this.effects ??= new WorldEffects((path) => this.assets.file(path))
+    return this.effects
+  }
+
+  /** Distance and facing from the camera to `point`, or null when a wall is in the way. */
+  private view(point: THREE.Vector3): { distance: number; facing: number } | null {
+    const eye = this.camera.position
+    const toward = point.clone().sub(eye)
+    const distance = toward.length()
+    if (distance < 1) return { distance: 0, facing: 1 }
+    toward.divideScalar(distance)
+    if (this.mapGroup) {
+      this.raycaster.set(eye, toward)
+      this.raycaster.far = distance
+      // The grenade rests on the floor: only a hit well short of it blocks the view.
+      if (this.raycaster.intersectObject(this.mapGroup, true).some((hit) => hit.distance < distance - 12)) return null
+    }
+    const forward = new THREE.Vector3()
+    this.camera.getWorldDirection(forward)
+    return { distance, facing: forward.dot(toward) }
+  }
+
   /** Draws the sample as seen by entity `followed`. `dt` is the time since the last draw. */
   render(sample: ReplayFrameSample, followed: number, dt: number): void {
     const player = sample.players.find((candidate) => candidate.entityIndex === followed)
@@ -476,6 +516,8 @@ export class ReelScene {
     this.flashes.update(sample.time)
     this.drawPlayers(sample, followed, dt)
     this.drawObjects(sample)
+    this.worldEffects().add(this.world, sample.effects, player?.alive ? (point) => this.view(point) : null, sample.time)
+    this.worldEffects().update(sample.time)
     this.updateViewModel(player, sample.time, shot, startedReload)
 
     this.renderer.clear()
@@ -497,6 +539,7 @@ export class ReelScene {
       visual.weapon?.studio.dispose()
     }
     for (const object of this.objects.values()) object.studio.dispose()
+    this.effects?.dispose()
     for (const attached of this.readyViewAttachments.values()) attached.studio.dispose()
     this.renderer.dispose()
   }
