@@ -25604,7 +25604,8 @@ var IS = class e {
 	death: "#e65a5a",
 	"bomb-planted": "#ffcc33",
 	"bomb-defused": "#5ab4ff",
-	"bomb-exploded": "#ff7a3d"
+	"bomb-exploded": "#ff7a3d",
+	report: "#ff4fd8"
 }, HS = 4, US = 18, WS = 12, GS = 46, KS = 2, qS = "#15171a", JS = 11, YS = [
 	235,
 	70,
@@ -25815,6 +25816,14 @@ var IS = class e {
 				t.lineWidth = 2, t.beginPath(), t.moveTo(r, US - 2), t.lineTo(r, 6), t.stroke(), this.markerBoxes.push({
 					left: r - 3,
 					right: r + 3,
+					marker: e
+				});
+				continue;
+			}
+			if (e.kind === "report") {
+				t.fillStyle = VS.report, t.lineWidth = 2, t.beginPath(), t.moveTo(r, 1), t.lineTo(r, 30), t.stroke(), t.beginPath(), t.moveTo(r, 1), t.lineTo(r + 9, 5), t.lineTo(r, 9), t.closePath(), t.fill(), this.markerBoxes.push({
+					left: r - 3,
+					right: r + 10,
 					marker: e
 				});
 				continue;

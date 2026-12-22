@@ -11,7 +11,8 @@ export type TimelineRound = {
   winner: HighlightTeam | null
 }
 
-export type TimelineMarkerKind = 'kill' | 'death' | 'bomb-planted' | 'bomb-defused' | 'bomb-exploded'
+/** `report` is a moment someone flagged for review; the embedding page adds these to a timeline's markers. */
+export type TimelineMarkerKind = 'kill' | 'death' | 'bomb-planted' | 'bomb-defused' | 'bomb-exploded' | 'report'
 
 export type TimelineMarker = {
   time: number

@@ -10,7 +10,8 @@ const MARKER_COLOR: Record<TimelineMarkerKind, string> = {
   death: '#e65a5a',
   'bomb-planted': '#ffcc33',
   'bomb-defused': '#5ab4ff',
-  'bomb-exploded': '#ff7a3d'
+  'bomb-exploded': '#ff7a3d',
+  report: '#ff4fd8'
 }
 
 /** Longest section that can be marked for export, in seconds. */
@@ -397,6 +398,23 @@ export class TimelineView {
         context.lineTo(x, BAR_TOP - MARKER_ROW + 2)
         context.stroke()
         this.markerBoxes.push({ left: x - 3, right: x + 3, marker })
+        continue
+      }
+      if (marker.kind === 'report') {
+        // A filled flag on a pole that reaches down across the track.
+        context.fillStyle = MARKER_COLOR.report
+        context.lineWidth = 2
+        context.beginPath()
+        context.moveTo(x, 1)
+        context.lineTo(x, BAR_TOP + BAR_HEIGHT)
+        context.stroke()
+        context.beginPath()
+        context.moveTo(x, 1)
+        context.lineTo(x + 9, 5)
+        context.lineTo(x, 9)
+        context.closePath()
+        context.fill()
+        this.markerBoxes.push({ left: x - 3, right: x + 10, marker })
         continue
       }
       context.lineWidth = 1.5
