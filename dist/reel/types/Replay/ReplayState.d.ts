@@ -54,7 +54,20 @@ export type WorldEffect = {
  * (flat when `flags` has 16, TEFIRE_FLAG_PLANAR), each living `life` seconds.
  * The 1.6 Competitive plugin builds its smoke grenade cloud from these.
  */
+/**
+ * TE_BLOODSPRITE: a hit on a player. `spray` plays once at the wound and
+ * `amount` (about a tenth of the damage) sets its size and how many `drop`
+ * sprites fall from it. `color` is an index into the game palette.
+ */
  | {
+    kind: 'blood';
+    time: number;
+    position: number[];
+    spray: string;
+    drop: string;
+    color: number;
+    amount: number;
+} | {
     kind: 'field';
     time: number;
     position: number[];

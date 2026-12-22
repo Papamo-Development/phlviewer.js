@@ -14,6 +14,14 @@ const SMOKE_RADIUS = 150
 const SMOKE_HEIGHT = 120
 const SMOKE_PUFF_SIZE = 190
 
+const BLOOD_SPRAY_TIME = 0.25
+const BLOOD_DROP_LIFE = 0.9
+const BLOOD_GRAVITY = 800
+const BLOOD_MIN_SCALE = 0.3
+const BLOOD_MAX_DROPS = 12
+/** The game palette's blood colours: 247 is the red players bleed, 195 the yellow of aliens. */
+const bloodColor = (index: number): THREE.Color => new THREE.Color(index === 195 ? 0xb4a93c : 0xa00d0d)
+
 const FLASH_GLOW_TIME = 0.45
 const FLASH_GLOW_SIZE = 420
 
@@ -86,6 +94,10 @@ export class WorldEffects {
     const paths = new Set<string>()
     for (const effect of effects) {
       if (effect.kind === 'sprite' || effect.kind === 'field') paths.add(effect.sprite)
+      else if (effect.kind === 'blood') {
+        paths.add(effect.spray)
+        if (effect.drop) paths.add(effect.drop)
+      }
       else if (effect.kind === 'smoke-grenade') for (const path of SMOKE_PUFF_SPRITES) paths.add(path)
     }
     return Promise.all([...paths].map((path) => this.sprite(path)))
@@ -105,10 +117,12 @@ export class WorldEffects {
     for (const effect of effects) {
       // A seek hands over the last seconds of effects; most fields are long gone.
       if (effect.kind === 'field' && now - effect.time > effect.life) continue
+      if (effect.kind === 'blood' && now - effect.time > BLOOD_DROP_LIFE) continue
       // After a seek forward the session hands recent effects over again.
       const key = effectKey(effect)
       if (this.active.some((entry) => entry.key === key) || this.blindings.some((entry) => entry.key === key)) continue
       if (effect.kind === 'sprite') this.addSprite(parent, effect)
+      else if (effect.kind === 'blood') this.addBlood(parent, effect)
       else if (effect.kind === 'field') this.addField(parent, effect)
       else if (effect.kind === 'smoke-grenade') this.addSmoke(parent, effect)
       else this.addFlash(parent, effect, sees)
@@ -194,6 +208,58 @@ export class WorldEffects {
     )
     sprite.renderOrder = 9
     return sprite
+  }
+
+  /**
+   * A hit on a player, after the engine's R_BloodSprite: the spray sprite
+   * plays once in a quarter of a second at the wound, and drops fall from it.
+   */
+  private addBlood(parent: THREE.Object3D, effect: Extract<WorldEffect, { kind: 'blood' }>): void {
+    const spray = this.loaded.get(effect.spray)
+    if (!spray?.textures.length) return
+    const drops = effect.drop ? this.loaded.get(effect.drop) : null
+    const [x, y, z] = effect.position
+    const next = random(Math.round(effect.time * 1000) ^ Math.round(x * 7 + y * 13 + z * 17))
+    const tint = bloodColor(effect.color)
+    const objects: THREE.Sprite[] = []
+    const puff = this.billboard(spray.textures[0], false)
+    puff.material.color.copy(tint)
+    puff.material.rotation = next() * Math.PI * 2
+    // The engine draws it at amount/25 to amount/35 of the sprite and never
+    // lets it shrink below a few pixels; a floor here keeps it readable in video.
+    const size = spray.size * Math.max(effect.amount / 30, BLOOD_MIN_SCALE)
+    puff.scale.set(size, size, 1)
+    puff.position.set(x, y, z)
+    parent.add(puff)
+    objects.push(puff)
+    const falling = drops?.textures.length
+      ? Array.from({ length: Math.min(4 + effect.amount, BLOOD_MAX_DROPS) }, () => {
+          const drop = this.billboard(drops.textures[Math.floor(next() * drops.textures.length)], false)
+          drop.material.color.copy(tint)
+          const dropSize = drops.size * (0.1 + next() * 0.12)
+          drop.scale.set(dropSize, dropSize, 1)
+          parent.add(drop)
+          objects.push(drop)
+          return { drop, velocity: [(next() - 0.5) * 220, (next() - 0.5) * 220, next() * 160] }
+        })
+      : []
+    this.active.push({
+      key: effectKey(effect),
+      effect,
+      objects,
+      lifetime: falling.length ? BLOOD_DROP_LIFE : BLOOD_SPRAY_TIME,
+      update: (age) => {
+        puff.visible = age < BLOOD_SPRAY_TIME
+        if (puff.visible) {
+          const frame = Math.min(Math.floor((age / BLOOD_SPRAY_TIME) * spray.textures.length), spray.textures.length - 1)
+          puff.material.map = spray.textures[frame]
+        }
+        for (const { drop, velocity } of falling) {
+          drop.position.set(x + velocity[0] * age, y + velocity[1] * age, z + velocity[2] * age - 0.5 * BLOOD_GRAVITY * age * age)
+          drop.material.opacity = Math.max(0, 1 - age / BLOOD_DROP_LIFE)
+        }
+      }
+    })
   }
 
   private addSprite(parent: THREE.Object3D, effect: Extract<WorldEffect, { kind: 'sprite' }>): void {

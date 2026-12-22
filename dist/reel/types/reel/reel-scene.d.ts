@@ -39,6 +39,7 @@ export declare class ReelScene {
     private mode;
     private readonly free;
     private freePlaced;
+    private freeJump;
     private rendered;
     private radarMap;
     /** Whether teammates show through walls with an outline and a label. */
@@ -100,6 +101,8 @@ export declare class ReelScene {
         yaw?: number;
         pitch?: number;
     }): void;
+    /** Moves a free camera to behind the followed player at the next frame; it stays free. */
+    placeFreeBehindFollowed(): void;
     /** The map seen from above, for a radar; built once, null without a map. */
     radar(): Radar | null;
     /** The followed player's living teammates, by the team their model says. */

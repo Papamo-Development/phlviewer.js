@@ -37,6 +37,11 @@ export declare class WorldEffects {
     dispose(): void;
     private sprite;
     private billboard;
+    /**
+     * A hit on a player, after the engine's R_BloodSprite: the spray sprite
+     * plays once in a quarter of a second at the wound, and drops fall from it.
+     */
+    private addBlood;
     private addSprite;
     /**
      * TE_FIREFIELD, as the engine draws it: `count` sprites at random points in

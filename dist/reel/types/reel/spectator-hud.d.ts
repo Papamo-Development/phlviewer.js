@@ -3,6 +3,8 @@ import type { KillIcons } from './kill-icons.ts';
 import { type Radar } from './radar.ts';
 export type SpectatorTeam = 'ct' | 'terrorist';
 export type SpectatorPlayer = {
+    /** Reference to follow this player with; null when the demo does not identify them. */
+    ref: string | null;
     name: string;
     team: SpectatorTeam;
     alive: boolean;
@@ -19,6 +21,14 @@ export type SpectatorPlayer = {
         y: number;
         yaw: number;
     } | null;
+};
+/** Where a player's row was drawn, so a page can tell which one was clicked. */
+export type SpectatorRow = {
+    ref: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
 };
 export type SpectatorHudData = {
     players: readonly SpectatorPlayer[];
@@ -41,4 +51,4 @@ export type SpectatorHudData = {
  * on top, a radar, both teams down the sides with health, kills, deaths and
  * weapon, and the watched player's name and health at the bottom.
  */
-export declare const drawSpectatorHud: (context: HudContext, width: number, height: number, data: SpectatorHudData, icons: KillIcons, radar: Radar | null) => void;
+export declare const drawSpectatorHud: (context: HudContext, width: number, height: number, data: SpectatorHudData, icons: KillIcons, radar: Radar | null) => SpectatorRow[];

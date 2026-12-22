@@ -5,6 +5,8 @@ import { drawRadar, type Radar } from './radar.ts'
 export type SpectatorTeam = 'ct' | 'terrorist'
 
 export type SpectatorPlayer = {
+  /** Reference to follow this player with; null when the demo does not identify them. */
+  ref: string | null
   name: string
   team: SpectatorTeam
   alive: boolean
@@ -18,6 +20,9 @@ export type SpectatorPlayer = {
   /** World position and facing, for the radar; null while not in the demo frame. */
   position: { x: number; y: number; yaw: number } | null
 }
+
+/** Where a player's row was drawn, so a page can tell which one was clicked. */
+export type SpectatorRow = { ref: string; x: number; y: number; width: number; height: number }
 
 export type SpectatorHudData = {
   players: readonly SpectatorPlayer[]
@@ -119,7 +124,8 @@ export const drawSpectatorHud = (
   data: SpectatorHudData,
   icons: KillIcons,
   radar: Radar | null
-): void => {
+): SpectatorRow[] => {
+  const rows: SpectatorRow[] = []
   const unit = Math.min(width, height) / 720
   context.save()
 
@@ -183,9 +189,12 @@ export const drawSpectatorHud = (
     const players = data.players.filter((player) => player.team === team)
     const rightSide = team === 'terrorist'
     const startY = height - 44 * unit - players.length * (rowHeight + gap)
-    players.forEach((player, index) =>
-      drawRow(context, player, rightSide ? width - rowWidth : 0, startY + index * (rowHeight + gap), rowWidth, unit, rightSide, icons)
-    )
+    players.forEach((player, index) => {
+      const x = rightSide ? width - rowWidth : 0
+      const y = startY + index * (rowHeight + gap)
+      drawRow(context, player, x, y, rowWidth, unit, rightSide, icons)
+      if (player.ref) rows.push({ ref: player.ref, x, y, width: rowWidth, height: rowHeight })
+    })
   }
 
   // The watched player.
@@ -211,4 +220,5 @@ export const drawSpectatorHud = (
     context.fillText(fitText(context, followed.name.toUpperCase(), boxWidth - 100 * unit), width / 2, top + boxHeight / 2 + unit)
   }
   context.restore()
+  return rows
 }

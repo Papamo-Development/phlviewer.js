@@ -1,4 +1,4 @@
-export { HighlightReel, type HighlightReelOptions, type ReelClip, type ReelView } from './highlight-reel.ts';
+export { HighlightReel, type HighlightReelOptions, type ReelClip, type ReelCamera } from './highlight-reel.ts';
 export { chainGameFiles, httpGameFiles, type GameFileSource } from './assets.ts';
 export { ReelPlayer, type ReelPlayerState, type ReelPosition, type ReelSection } from './reel-player.ts';
 export { TimelineView } from './timeline-view.ts';

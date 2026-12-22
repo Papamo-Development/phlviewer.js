@@ -6,7 +6,7 @@ import { type EndCard } from './end-card.ts';
 import { type ServerHudRow } from './server-hud.ts';
 import { type KillIcons } from './kill-icons.ts';
 import { type TimelineData } from './timeline-data.ts';
-export type ReelView = 'player' | 'spectator' | 'third' | 'free';
+export type ReelCamera = 'first' | 'third' | 'free';
 /** Exact HUD values from outside the demo, such as an AMXX sidecar file. */
 export type HudOverrides = Partial<{
     health: number;
@@ -64,16 +64,18 @@ export type ReelClip = HighlightClip & {
  */
 export declare class HighlightReel {
     readonly canvas: HTMLCanvasElement;
-    readonly clips: ReelClip[];
+    clips: ReelClip[];
     /** The reel's length: the clips, then the end card when there is one. */
     duration: number;
     /** Where the clips end and the end card starts, in reel seconds. */
-    readonly clipsLength: number;
+    clipsLength: number;
     private endCard;
+    /** The card as given, kept for a player whose reel has clips after one that had none. */
+    private endCardAsked;
     /** The reel's last frame, behind the end card. */
     private endBackground;
-    readonly player: string;
-    readonly playerName: string;
+    player: string;
+    playerName: string;
     readonly missingTextures: string[];
     /** The map file path when it could not be loaded, otherwise null. */
     readonly missingMap: string | null;
@@ -84,7 +86,11 @@ export declare class HighlightReel {
     private readonly roundLabels;
     private readonly text;
     private readonly highlightInput;
-    private readonly hudOverrides;
+    private hudOverrides;
+    /** What `follow` needs to rebuild the clips and HUD numbers for another player. */
+    private refollow;
+    /** Where the observer's HUD drew each player, in canvas pixels, for `playerAt`. */
+    private rows;
     private ammo;
     private damageHits;
     private lastHealth;
@@ -94,10 +100,10 @@ export declare class HighlightReel {
     private readonly scene;
     private readonly glCanvas;
     private readonly context;
-    private readonly followed;
+    private followed;
     private readonly watermark;
     private currentClip;
-    private shown;
+    private cameraView;
     private lastDemoTime;
     /** Everyone in the demo this reel could follow instead, for a player list. */
     get roster(): ReelRosterPlayer[];
@@ -124,13 +130,34 @@ export declare class HighlightReel {
      */
     labels: boolean;
     /**
-     * How the match is shown: `player` through the followed player's eyes with
-     * their own HUD; `spectator` the same eyes with the observer's HUD (score,
-     * radar, both teams); `third` from behind the player; `free` a camera the
-     * page moves with `moveFreeCamera`. The last two also use the observer's HUD.
+     * Where the camera sits: `first` in the followed player's eyes, `third`
+     * behind them, `free` wherever the page moves it with `moveFreeCamera`.
      */
-    get view(): ReelView;
-    set view(view: ReelView);
+    get camera(): ReelCamera;
+    set camera(camera: ReelCamera);
+    /**
+     * Whether the observer's HUD is drawn, in any camera: the score and round
+     * clock, a radar and both teams. Off, the first- and third-person cameras
+     * show the followed player's own HUD and the free camera shows none.
+     */
+    spectator: boolean;
+    /**
+     * Whether `follow` can switch players without building a new reel. False
+     * when the page supplied its own HUD numbers for one player.
+     */
+    get canFollow(): boolean;
+    /**
+     * Follows another player from now on: the camera and HUD move to them and
+     * the highlights become theirs. The camera kind stays; a free camera jumps
+     * to behind the player and stays free. A ReelPlayer or timeline made for
+     * the old player must be made again, since the clips changed.
+     */
+    follow(player: string): void;
+    /**
+     * The player whose row on the observer's HUD is at a canvas pixel of the
+     * frame last drawn, as a reference for `follow`; null elsewhere.
+     */
+    playerAt(x: number, y: number): string | null;
     /**
      * Moves the free camera: `forward`, `right` and `up` in game units along
      * where it looks, `yaw` (right is positive) and `pitch` (down is positive)

@@ -110,6 +110,7 @@ export class ReelScene {
   private mode: CameraMode = 'first'
   private readonly free = { position: new THREE.Vector3(), yaw: 0, pitch: 0 }
   private freePlaced = false
+  private freeJump = false
   private rendered = false
   private radarMap: Radar | null | undefined
   /** Whether teammates show through walls with an outline and a label. */
@@ -534,15 +535,18 @@ export class ReelScene {
         }
         this.camera.position.copy(eye).addScaledVector(direction, distance)
         this.camera.lookAt(eye.clone().addScaledVector(forward, 96))
-      } else if (this.cameraMode === 'first' || !this.freePlaced) {
+      } else if (this.cameraMode === 'first' || !this.freePlaced || this.freeJump) {
         this.camera.position.copy(eye)
         this.camera.lookAt(eye.clone().add(forward))
         if (this.cameraMode === 'free') {
-          // A free camera starts where the watched player stands.
+          // A free camera starts where the watched player stands; after a
+          // switch of player it starts behind them, looking the same way.
           this.free.position.copy(eye)
+          if (this.freeJump) this.free.position.addScaledVector(forward, -THIRD_PERSON_DISTANCE).add(new THREE.Vector3(0, 0, 14))
           this.free.yaw = player.transform.angles[1]
           this.free.pitch = viewPitchFromEntity(player.transform.angles[0])
           this.freePlaced = true
+          this.freeJump = false
         }
       }
     }
@@ -633,6 +637,11 @@ export class ReelScene {
       .addScaledVector(forward, move.forward ?? 0)
       .addScaledVector(right, move.right ?? 0)
       .add(new THREE.Vector3(0, 0, move.up ?? 0))
+  }
+
+  /** Moves a free camera to behind the followed player at the next frame; it stays free. */
+  placeFreeBehindFollowed(): void {
+    if (this.mode === 'free') this.freeJump = true
   }
 
   /** The map seen from above, for a radar; built once, null without a map. */

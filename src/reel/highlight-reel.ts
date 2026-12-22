@@ -28,9 +28,9 @@ import { ReelScene } from './reel-scene.ts'
 import { drawHud } from './reel-hud.ts'
 import { drawBlindIndicator } from './blind-indicator.ts'
 import { drawAllyTags } from './ally-tags.ts'
-import { drawSpectatorHud, type SpectatorHudData, type SpectatorPlayer } from './spectator-hud.ts'
+import { drawSpectatorHud, type SpectatorHudData, type SpectatorPlayer, type SpectatorRow } from './spectator-hud.ts'
 
-export type ReelView = 'player' | 'spectator' | 'third' | 'free'
+export type ReelCamera = 'first' | 'third' | 'free'
 
 /** Exact HUD values from outside the demo, such as an AMXX sidecar file. */
 export type HudOverrides = Partial<{
@@ -98,16 +98,18 @@ const WARM_UP_STEP = 1 / 30
  */
 export class HighlightReel {
   readonly canvas: HTMLCanvasElement
-  readonly clips: ReelClip[]
+  clips: ReelClip[]
   /** The reel's length: the clips, then the end card when there is one. */
   duration: number
   /** Where the clips end and the end card starts, in reel seconds. */
-  readonly clipsLength: number
+  clipsLength: number
   private endCard: EndCard | null = null
+  /** The card as given, kept for a player whose reel has clips after one that had none. */
+  private endCardAsked: EndCard | null = null
   /** The reel's last frame, behind the end card. */
   private endBackground: HTMLCanvasElement | null = null
-  readonly player: string
-  readonly playerName: string
+  player: string
+  playerName: string
   readonly missingTextures: string[]
   /** The map file path when it could not be loaded, otherwise null. */
   readonly missingMap: string | null
@@ -118,7 +120,11 @@ export class HighlightReel {
   private readonly roundLabels: ReadonlyMap<number, number>
   private readonly text: ReelText
   private readonly highlightInput: HighlightInput
-  private readonly hudOverrides: ((demoTime: number) => HudOverrides | null) | null
+  private hudOverrides: ((demoTime: number) => HudOverrides | null) | null
+  /** What `follow` needs to rebuild the clips and HUD numbers for another player. */
+  private refollow: { candidates: ReturnType<typeof findHighlightCandidates>; maxClips: number; serverHud: ServerHudRow[] | null } | null = null
+  /** Where the observer's HUD drew each player, in canvas pixels, for `playerAt`. */
+  private rows: SpectatorRow[] = []
   private ammo = new AmmoEstimator()
   private damageHits: DamageHit[] = []
   private lastHealth: number | null = null
@@ -128,10 +134,10 @@ export class HighlightReel {
   private readonly scene: ReelScene
   private readonly glCanvas: HTMLCanvasElement
   private readonly context: CanvasRenderingContext2D
-  private readonly followed: number
+  private followed: number
   private readonly watermark: string
   private currentClip = -1
-  private shown: ReelView = 'player'
+  private cameraView: ReelCamera = 'first'
   private lastDemoTime = 0
 
   /** Everyone in the demo this reel could follow instead, for a player list. */
@@ -257,6 +263,10 @@ export class HighlightReel {
       assets,
       watermark: options.watermark ?? '1.6 Competitive'
     })
+    // A page's own HUD numbers are bound to one player, so they do not follow a switch.
+    if (!options.hudOverrides) {
+      reel.refollow = { candidates, maxClips: options.maxClips ?? 3, serverHud: options.serverHud ?? null }
+    }
     if (options.endCard) reel.setEndCard(options.endCard)
     return reel
   }
@@ -304,18 +314,75 @@ export class HighlightReel {
   labels = true
 
   /**
-   * How the match is shown: `player` through the followed player's eyes with
-   * their own HUD; `spectator` the same eyes with the observer's HUD (score,
-   * radar, both teams); `third` from behind the player; `free` a camera the
-   * page moves with `moveFreeCamera`. The last two also use the observer's HUD.
+   * Where the camera sits: `first` in the followed player's eyes, `third`
+   * behind them, `free` wherever the page moves it with `moveFreeCamera`.
    */
-  get view(): ReelView {
-    return this.shown
+  get camera(): ReelCamera {
+    return this.cameraView
   }
 
-  set view(view: ReelView) {
-    this.shown = view
-    this.scene.cameraMode = view === 'third' ? 'third' : view === 'free' ? 'free' : 'first'
+  set camera(camera: ReelCamera) {
+    this.cameraView = camera
+    this.scene.cameraMode = camera
+  }
+
+  /**
+   * Whether the observer's HUD is drawn, in any camera: the score and round
+   * clock, a radar and both teams. Off, the first- and third-person cameras
+   * show the followed player's own HUD and the free camera shows none.
+   */
+  spectator = false
+
+  /**
+   * Whether `follow` can switch players without building a new reel. False
+   * when the page supplied its own HUD numbers for one player.
+   */
+  get canFollow(): boolean {
+    return this.refollow !== null
+  }
+
+  /**
+   * Follows another player from now on: the camera and HUD move to them and
+   * the highlights become theirs. The camera kind stays; a free camera jumps
+   * to behind the player and stays free. A ReelPlayer or timeline made for
+   * the old player must be made again, since the clips changed.
+   */
+  follow(player: string): void {
+    if (!this.refollow) throw new Error('This reel cannot switch players.')
+    const { name, slot } = describePlayer(this.session.matchEvents, player)
+    if (slot === null) throw new Error('The player is missing from the demo roster.')
+    let reelStart = 0
+    this.clips = pickPlayerHighlights(this.refollow.candidates, player, this.refollow.maxClips).map((clip) => {
+      const placed = { ...clip, reelStart }
+      reelStart += clip.endTime - clip.startTime
+      return placed
+    })
+    this.clipsLength = reelStart
+    this.player = player
+    this.playerName = name
+    this.followed = slot
+    this.hudOverrides = this.refollow.serverHud
+      ? serverHudOverrides(this.refollow.serverHud, this.session.matchEvents.clock ?? [], slot)
+      : null
+    this.ammo = new AmmoEstimator()
+    this.damageHits = []
+    this.lastHealth = null
+    this.lastShotAt.clear()
+    this.audioBuffer = null
+    this.endBackground = null
+    // Another clip key, so the next frame replays the round for the new player.
+    this.currentClip = Number.NaN
+    this.setEndCard(this.endCardAsked)
+    this.scene.placeFreeBehindFollowed()
+  }
+
+  /**
+   * The player whose row on the observer's HUD is at a canvas pixel of the
+   * frame last drawn, as a reference for `follow`; null elsewhere.
+   */
+  playerAt(x: number, y: number): string | null {
+    const row = this.rows.find((entry) => x >= entry.x && x < entry.x + entry.width && y >= entry.y && y < entry.y + entry.height)
+    return row?.ref ?? null
   }
 
   /**
@@ -341,6 +408,7 @@ export class HighlightReel {
 
   /** Sets or replaces the closing card, such as once a community logo has loaded; null removes it. */
   setEndCard(card: EndCard | null): void {
+    this.endCardAsked = card
     this.endCard = card && this.clips.length ? card : null
     this.duration = this.clipsLength + (this.endCard ? Math.max(2.5, this.endCard.seconds ?? END_CARD_SECONDS) : 0)
   }
@@ -511,11 +579,13 @@ export class HighlightReel {
     const weapon = me?.alive ? weaponFromModel(me.weaponModel) : null
     const exact = this.hudOverrides?.(demoTime) ?? null
     const estimated = this.ammo.get(weapon)
-    const ownEyes = this.view === 'player'
-    if (!ownEyes) {
-      drawSpectatorHud(this.context, width, height, this.spectatorData(sample, demoTime, roundNumber), this.killIcons, this.scene.radar())
-    }
-    if (ownEyes) drawGameHud(this.context, width, height, this.killIcons, {
+    const firstPerson = this.cameraView === 'first'
+    // The player's own HUD: never with the observer's, and not in a free camera.
+    const ownHud = !this.spectator && this.cameraView !== 'free'
+    this.rows = this.spectator
+      ? drawSpectatorHud(this.context, width, height, this.spectatorData(sample, demoTime, roundNumber), this.killIcons, this.scene.radar())
+      : []
+    if (ownHud) drawGameHud(this.context, width, height, this.killIcons, {
       health: exact?.health ?? (me ? (me.alive ? sample.hud.health[this.followed] ?? 100 : 0) : null),
       armor: exact?.armor ?? null,
       helmet: exact?.helmet ?? false,
@@ -528,7 +598,7 @@ export class HighlightReel {
     })
     // A flashbang shows as an indicator of how long the blindness lasts, not
     // as a white screen, so the viewer still sees the play.
-    const blindness = ownEyes && me?.alive ? this.scene.blindness(demoTime) : null
+    const blindness = ownHud && firstPerson && me?.alive ? this.scene.blindness(demoTime) : null
     drawAllyTags(this.context, width, height, this.scene.allyTags(sample, this.followed, width, height), this.killIcons)
     if (blindness) drawBlindIndicator(this.context, width, height, blindness, this.scene.whiteout(demoTime))
     drawHud(this.context, width, height, sample, {
@@ -537,23 +607,25 @@ export class HighlightReel {
       playerName: this.playerName,
       index: index + 1,
       total: this.clips.length
-    }, this.watermark, this.killIcons, this.labels && ownEyes, this.view === 'player' || this.view === 'spectator')
+    }, this.watermark, this.killIcons, this.labels && !this.spectator, firstPerson)
   }
 
   /** Everyone's state for the observer's HUD at a demo time. */
   private spectatorData(sample: ReplayFrameSample, demoTime: number, roundNumber: number): SpectatorHudData {
     // Who holds each slot comes from the match record, so players who are dead
     // or out of the frame at this moment are listed too.
-    const seen = new Map<number, { name: string; team: 'ct' | 'terrorist' }>()
+    const seen = new Map<number, { name: string; team: 'ct' | 'terrorist'; ref: string | null }>()
     for (const event of this.session.matchEvents.events) {
       if (event.time > demoTime) break
       if (event.type !== 'player-update') continue
-      if (event.team && event.name) seen.set(event.slot, { name: event.name, team: event.team })
+      if (event.team && event.name) seen.set(event.slot, { name: event.name, team: event.team, ref: event.player })
       else seen.delete(event.slot)
     }
     for (const player of sample.players) {
       const team = teamOfModel(player.model)
-      if (team && player.name) seen.set(player.entityIndex, { name: player.name, team })
+      if (team && player.name) {
+        seen.set(player.entityIndex, { name: player.name, team, ref: seen.get(player.entityIndex)?.ref ?? null })
+      }
     }
     const inFrame = new Map(sample.players.map((player) => [player.entityIndex, player]))
     const counted = this.highlightInput.rounds
@@ -575,6 +647,7 @@ export class HighlightReel {
         const held = player?.alive ? weaponFromModel(player.weaponModel) : null
         const health = sample.hud.health[index]
         return {
+          ref: known.ref,
           name: known.name,
           team: known.team,
           alive: Boolean(player?.alive),
@@ -596,7 +669,7 @@ export class HighlightReel {
       timeLeft: sample.hud.roundTimeLeft,
       bombPlanted: sample.hud.bombPlanted,
       roundText: label === undefined ? '' : this.text.roundPrefix(label).replace(/[\s·:.-]+$/, ''),
-      showFollowed: this.view !== 'free'
+      showFollowed: this.cameraView !== 'free'
     }
   }
 

@@ -151,6 +151,12 @@ export type WorldEffect =
    * (flat when `flags` has 16, TEFIRE_FLAG_PLANAR), each living `life` seconds.
    * The 1.6 Competitive plugin builds its smoke grenade cloud from these.
    */
+  /**
+   * TE_BLOODSPRITE: a hit on a player. `spray` plays once at the wound and
+   * `amount` (about a tenth of the damage) sets its size and how many `drop`
+   * sprites fall from it. `color` is an index into the game palette.
+   */
+  | { kind: 'blood'; time: number; position: number[]; spray: string; drop: string; color: number; amount: number }
   | { kind: 'field'; time: number; position: number[]; sprite: string; radius: number; count: number; flags: number; life: number }
 
 export class ReplayState {
@@ -476,6 +482,20 @@ export class ReplayState {
               scale: Number(message.data.scale) || 1,
               frameRate: Number(message.data.frameRate) || 10,
               additive: message.data.type === 3 && (Number(message.data.flags) & 2) === 0
+            })
+          }
+          if (message.type === SVC.TEMPENTITY && message.data.type === 115 && message.data.position) {
+            const named = (index: number): string =>
+              String(modelResources.find((model: any) => model.index === index)?.name ?? '').replace(/\\/g, '/').toLowerCase()
+            const spray = named(message.data.sprayModelIndex)
+            if (spray) this.effects.push({
+              kind: 'blood',
+              time: frame.time,
+              position: [...message.data.position],
+              spray,
+              drop: named(message.data.dropModelIndex),
+              color: Number(message.data.color) || 0,
+              amount: Number(message.data.amount) || 1
             })
           }
           if (message.type === SVC.TEMPENTITY && message.data.type === 123 && message.data.position) {
