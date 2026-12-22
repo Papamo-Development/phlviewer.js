@@ -93,6 +93,29 @@ const WARM_UP_STEP = 1 / 30
 /** Seconds the view stays with a player who just died before it moves to someone alive. */
 const DEATH_VIEW_TIME = 3
 
+
+
+/**
+ * The graphics card's H.264 encoder when this device offers one for the
+ * picture size, else whatever the browser picks.
+ */
+async function preferredEncoder(width: number, height: number, fps: number, bitrate: number): Promise<'prefer-hardware' | 'no-preference'> {
+  if (typeof VideoEncoder === 'undefined') return 'no-preference'
+  try {
+    const support = await VideoEncoder.isConfigSupported({
+      codec: 'avc1.640028',
+      width,
+      height,
+      bitrate,
+      framerate: fps,
+      hardwareAcceleration: 'prefer-hardware'
+    })
+    return support.supported ? 'prefer-hardware' : 'no-preference'
+  } catch {
+    return 'no-preference'
+  }
+}
+
 /**
  * A player's best plays from one demo, drawn first-person with a HUD into a
  * 2D canvas. The same frames feed live preview and MP4 export, so what the
@@ -739,7 +762,8 @@ export class HighlightReel {
     // About 0.12 bits per pixel per frame: 6.6 Mbit/s at 720p60, 15 Mbit/s at
     // 1080p60. Social sites re-encode uploads, so more only makes files bigger.
     const bitrate = Math.round(this.canvas.width * this.canvas.height * fps * 0.12)
-    const video = new CanvasSource(this.canvas, { codec: 'avc', bitrate, keyFrameInterval: 2 })
+    const hardwareAcceleration = await preferredEncoder(width, height, fps, bitrate)
+    const video = new CanvasSource(this.canvas, { codec: 'avc', bitrate, keyFrameInterval: 2, hardwareAcceleration })
     output.addVideoTrack(video, { frameRate: fps })
 
     const sound = range ? await this.audioRange(range.start, range.end) : await this.audio()

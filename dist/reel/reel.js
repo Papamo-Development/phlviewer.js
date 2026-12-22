@@ -25037,7 +25037,23 @@ var Jy = class e {
 		e.fillStyle = CS, e.fillRect(a, o, r, i), e.fillStyle = SS[y.team].dim, e.fillRect(a, o + i, r, 4 * s), e.fillStyle = SS[y.team].solid, e.fillRect(a, o + i, r * Math.min(Math.max(c, 0), 100) / 100, 4 * s), e.fillStyle = "#ffffff", e.textAlign = "left", e.font = `700 ${16 * s}px ${wS}`, e.fillText(String(Math.round(c)), a + 8 * s, o + i / 2 + s), e.textAlign = "center", e.font = `700 ${14 * s}px ${wS}`, e.fillText(ES(e, y.name.toUpperCase(), r - 100 * s), t / 2, o + i / 2 + s);
 	}
 	return e.restore(), o;
-}, kS = 1, AS = .05, jS = 1 / 30, MS = 3, NS = class e {
+}, kS = 1, AS = .05, jS = 1 / 30, MS = 3;
+async function NS(e, t, n, r) {
+	if (typeof VideoEncoder > "u") return "no-preference";
+	try {
+		return (await VideoEncoder.isConfigSupported({
+			codec: "avc1.640028",
+			width: e,
+			height: t,
+			bitrate: r,
+			framerate: n,
+			hardwareAcceleration: "prefer-hardware"
+		})).supported ? "prefer-hardware" : "no-preference";
+	} catch {
+		return "no-preference";
+	}
+}
+var PS = class e {
 	canvas;
 	clips;
 	duration;
@@ -25407,37 +25423,38 @@ var Jy = class e {
 		let l = new Yo({
 			format: new zo({ fastStart: "in-memory" }),
 			target: new Oo()
-		}), u = Math.round(this.canvas.width * this.canvas.height * e * .12), d = new zr(this.canvas, {
+		}), u = Math.round(this.canvas.width * this.canvas.height * e * .12), d = await NS(s, c, e, u), f = new zr(this.canvas, {
 			codec: "avc",
 			bitrate: u,
-			keyFrameInterval: 2
+			keyFrameInterval: 2,
+			hardwareAcceleration: d
 		});
-		l.addVideoTrack(d, { frameRate: e });
-		let f = i ? await this.audioRange(i.start, i.end) : await this.audio(), p = f && await un("aac", {
+		l.addVideoTrack(f, { frameRate: e });
+		let p = i ? await this.audioRange(i.start, i.end) : await this.audio(), m = p && await un("aac", {
 			numberOfChannels: 2,
-			sampleRate: f.sampleRate
+			sampleRate: p.sampleRate
 		}) ? "aac" : null;
-		f && !p && console.warn("[reel] this browser cannot encode AAC; exporting without sound");
-		let m = p ? new Jr({
-			codec: p,
+		p && !m && console.warn("[reel] this browser cannot encode AAC; exporting without sound");
+		let h = m ? new Jr({
+			codec: m,
 			bitrate: 16e4
 		}) : null;
-		m && l.addAudioTrack(m), await l.start(), m && f && (await m.add(f), m.close());
-		let h = Math.ceil(a * e);
+		h && l.addAudioTrack(h), await l.start(), h && p && (await h.add(p), h.close());
+		let g = Math.ceil(a * e);
 		this.currentClip = -1;
-		for (let r = 0; r < h; r++) {
+		for (let r = 0; r < g; r++) {
 			if (n?.aborted) throw await l.cancel(), new DOMException("Export cancelled", "AbortError");
-			await o(r / e), await d.add(r / e, 1 / e), t?.((r + 1) / h);
+			await o(r / e), await f.add(r / e, 1 / e), t?.((r + 1) / g);
 		}
 		await l.finalize();
-		let g = l.target.buffer;
-		if (!g) throw Error("The video encoder produced no data.");
-		return new Blob([g], { type: "video/mp4" });
+		let _ = l.target.buffer;
+		if (!_) throw Error("The video encoder produced no data.");
+		return new Blob([_], { type: "video/mp4" });
 	}
 	dispose() {
 		this.scene.dispose();
 	}
-}, PS = 15, FS = class {
+}, FS = 15, IS = class {
 	reel;
 	onChange;
 	playingNow = !1;
@@ -25514,7 +25531,7 @@ var Jy = class e {
 			s();
 			return;
 		}
-		let s = e.matchLength, c = await e.audioRange(a, Math.min(s, a + PS));
+		let s = e.matchLength, c = await e.audioRange(a, Math.min(s, a + FS));
 		if (t !== this.run) return;
 		let l = n.currentTime + .05;
 		this.schedule(n, c, l);
@@ -25523,12 +25540,12 @@ var Jy = class e {
 			let i = a + Math.max(0, n.currentTime - l);
 			if (i >= Math.min(s, o)) return r.time = Math.min(s, o), this.pause(), await e.drawDemoTime(r.time), this.emit();
 			r.time = i;
-			let c = a + u * PS;
-			if (!d && c < s && i > c - PS / 2) {
+			let c = a + u * FS;
+			if (!d && c < s && i > c - FS / 2) {
 				d = !0;
 				let r = u++;
-				e.audioRange(c, Math.min(s, c + PS)).then((e) => {
-					d = !1, t === this.run && this.schedule(n, e, l + r * PS);
+				e.audioRange(c, Math.min(s, c + FS)).then((e) => {
+					d = !1, t === this.run && this.schedule(n, e, l + r * FS);
 				});
 			}
 			await e.drawDemoTime(i), this.emit(), requestAnimationFrame(() => void f());
@@ -25563,20 +25580,20 @@ var Jy = class e {
 	dispose() {
 		this.pause(), this.disposed = !0, this.audioContext?.close(), this.audioContext = null, this.masterGain = null;
 	}
-}, IS = {
+}, LS = {
 	ct: "#3d7fd9",
 	terrorist: "#d9822b"
-}, LS = "#4a4f57", RS = {
+}, RS = "#4a4f57", zS = {
 	kill: "#7be07b",
 	death: "#e65a5a",
 	"bomb-planted": "#ffcc33",
 	"bomb-defused": "#5ab4ff",
 	"bomb-exploded": "#ff7a3d"
-}, zS = 4, BS = 18, VS = 12, HS = 46, US = 2, WS = "#15171a", GS = 11, KS = [
+}, BS = 4, VS = 18, HS = 12, US = 46, WS = 2, GS = "#15171a", KS = 11, qS = [
 	235,
 	70,
 	70
-], qS = 10, JS = .002, YS = (e) => e < 60 ? `${e.toFixed(1)} s` : `${Math.floor(e / 60)}:${String(Math.floor(e % 60)).padStart(2, "0")}`, XS = 4, ZS = 4, QS = .06, $S = class {
+], JS = 10, YS = .002, XS = (e) => e < 60 ? `${e.toFixed(1)} s` : `${Math.floor(e / 60)}:${String(Math.floor(e % 60)).padStart(2, "0")}`, ZS = 4, QS = 4, $S = .06, eC = class {
 	data;
 	onSeek;
 	onSection;
@@ -25598,7 +25615,7 @@ var Jy = class e {
 		this.data = e, this.onSeek = t, this.onSection = n, this.icons = r, this.text = i, this.view = {
 			start: 0,
 			end: e.length
-		}, this.element = document.createElement("div"), this.element.style.cssText = "position: relative; user-select: none;", this.canvas = document.createElement("canvas"), this.canvas.style.cssText = `display: block; width: 100%; height: ${HS}px; cursor: pointer;`, this.tooltip = document.createElement("div"), this.tooltip.style.cssText = "position: absolute; bottom: 100%; transform: translateX(-50%); margin-bottom: 4px; padding: 3px 7px; background: rgba(0,0,0,0.85); color: #eee; font: 12px system-ui, sans-serif; white-space: nowrap; pointer-events: none; display: none;", this.element.append(this.canvas, this.tooltip), this.canvas.addEventListener("wheel", (e) => this.wheel(e), { passive: !1 }), this.canvas.addEventListener("pointerdown", (e) => {
+		}, this.element = document.createElement("div"), this.element.style.cssText = "position: relative; user-select: none;", this.canvas = document.createElement("canvas"), this.canvas.style.cssText = `display: block; width: 100%; height: ${US}px; cursor: pointer;`, this.tooltip = document.createElement("div"), this.tooltip.style.cssText = "position: absolute; bottom: 100%; transform: translateX(-50%); margin-bottom: 4px; padding: 3px 7px; background: rgba(0,0,0,0.85); color: #eee; font: 12px system-ui, sans-serif; white-space: nowrap; pointer-events: none; display: none;", this.element.append(this.canvas, this.tooltip), this.canvas.addEventListener("wheel", (e) => this.wheel(e), { passive: !1 }), this.canvas.addEventListener("pointerdown", (e) => {
 			e.button === 0 && (this.canvas.setPointerCapture(e.pointerId), this.drag = {
 				anchor: this.timeAt(e.offsetX),
 				x: e.offsetX,
@@ -25606,7 +25623,7 @@ var Jy = class e {
 			});
 		}), this.canvas.addEventListener("pointermove", (e) => {
 			if (!this.drag) return this.hover(e.offsetX, e.offsetY);
-			if (!this.drag.moved && Math.abs(e.offsetX - this.drag.x) < zS) return;
+			if (!this.drag.moved && Math.abs(e.offsetX - this.drag.x) < BS) return;
 			this.drag.moved = !0, this.tooltip.style.display = "none";
 			let t = this.drag.anchor, n = this.timeAt(e.offsetX), r = Math.min(Math.max(n, t - 300), t + 300);
 			this.section = {
@@ -25621,7 +25638,7 @@ var Jy = class e {
 		}), new ResizeObserver(() => this.draw()).observe(this.canvas);
 	}
 	select(e, t = !1, n = 0) {
-		let r = XS / Math.max(this.width, 1) * this.span(), i = this.data.highlights.find((t) => e >= t.start - r && e <= t.end + r) ?? this.data.rounds.find((t) => e >= t.start && e <= t.end);
+		let r = ZS / Math.max(this.width, 1) * this.span(), i = this.data.highlights.find((t) => e >= t.start - r && e <= t.end + r) ?? this.data.rounds.find((t) => e >= t.start && e <= t.end);
 		if (!i) return this.onSeek(e);
 		if (t && this.section) {
 			let t = this.data.rounds, r = t.findIndex((t) => e >= t.start && e <= t.end);
@@ -25634,7 +25651,7 @@ var Jy = class e {
 			}
 			let o = Math.min(this.section.start, t[r].start), s = Math.max(this.section.end, t[r].end);
 			if (s - o > 300.05) {
-				this.flash(this.text.sectionTooLong(YS(s - o)), n);
+				this.flash(this.text.sectionTooLong(XS(s - o)), n);
 				return;
 			}
 			this.section = {
@@ -25656,7 +25673,7 @@ var Jy = class e {
 		return [Eb(e.weapon ?? "")].flatMap((t) => {
 			let n = this.icons.get(t);
 			return n ? [{
-				image: e.kind === "death" ? $b(n, KS) : n.image,
+				image: e.kind === "death" ? $b(n, qS) : n.image,
 				width: n.width,
 				height: n.height
 			}] : [];
@@ -25684,7 +25701,7 @@ var Jy = class e {
 		return this.view.end - this.view.start;
 	}
 	setView(e, t) {
-		let n = this.data.length, r = Math.min(n, Math.max(qS, t - e)), i = Math.min(Math.max(e, 0), n - r);
+		let n = this.data.length, r = Math.min(n, Math.max(JS, t - e)), i = Math.min(Math.max(e, 0), n - r);
 		this.view = {
 			start: i,
 			end: i + r
@@ -25696,7 +25713,7 @@ var Jy = class e {
 		e.preventDefault();
 		let n = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.width : 1;
 		if (e.ctrlKey) {
-			let t = this.timeAt(e.offsetX), r = e.offsetX / Math.max(this.width, 1), i = this.span() * Math.exp(e.deltaY * n * JS), a = Math.min(this.data.length, Math.max(qS, i));
+			let t = this.timeAt(e.offsetX), r = e.offsetX / Math.max(this.width, 1), i = this.span() * Math.exp(e.deltaY * n * YS), a = Math.min(this.data.length, Math.max(JS, i));
 			this.setView(t - r * a, t - r * a + a);
 		} else {
 			let t = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * n / Math.max(this.width, 1) * this.span();
@@ -25708,7 +25725,7 @@ var Jy = class e {
 		if (e === this.hoveredRound || (this.hoveredRound = e, this.animating)) return;
 		this.animating = !0;
 		let t = performance.now(), n = (e) => {
-			let r = 1 - Math.exp(-Math.max(0, e - t) / 1e3 / QS);
+			let r = 1 - Math.exp(-Math.max(0, e - t) / 1e3 / $S);
 			t = e;
 			let i = !1;
 			this.data.rounds.forEach((e, t) => {
@@ -25727,7 +25744,7 @@ var Jy = class e {
 			r = this.text.sectionTooltip(`${t.toFixed(1)} s`, t >= 299.95), this.tooltip.textContent = r, this.tooltip.style.left = `${Math.min(Math.max(e, 60), this.width - 60)}px`, this.tooltip.style.display = "block";
 			return;
 		}
-		if (t < BS) {
+		if (t < VS) {
 			let t = 4;
 			for (let n of this.markerBoxes) {
 				let i = e < n.left ? n.left - e : e > n.right ? e - n.right : 0;
@@ -25735,7 +25752,7 @@ var Jy = class e {
 			}
 		}
 		if (!r) {
-			let e = this.data.rounds.find((e) => n >= e.start && n <= e.end), t = XS / Math.max(this.width, 1) * this.span(), i = this.data.highlights.find((e) => n >= e.start - t && n <= e.end + t);
+			let e = this.data.rounds.find((e) => n >= e.start && n <= e.end), t = ZS / Math.max(this.width, 1) * this.span(), i = this.data.highlights.find((e) => n >= e.start - t && n <= e.end + t);
 			if (e) {
 				let t = e.winner === "ct" ? this.text.ctWin : e.winner === "terrorist" ? this.text.tWin : this.text.noWinner;
 				r = this.text.roundTooltip(e.label, t);
@@ -25751,27 +25768,27 @@ var Jy = class e {
 	draw() {
 		let e = window.devicePixelRatio || 1;
 		if (this.width = this.canvas.clientWidth, !this.width) return;
-		this.canvas.width = Math.round(this.width * e), this.canvas.height = Math.round(HS * e);
+		this.canvas.width = Math.round(this.width * e), this.canvas.height = Math.round(US * e);
 		let t = this.canvas.getContext("2d");
-		t.setTransform(e, 0, 0, e, 0, 0), t.clearRect(0, 0, this.width, HS), t.fillStyle = WS, t.fillRect(0, 0, this.width, HS), t.fillStyle = "#23262b", t.fillRect(0, BS, this.width, VS), this.data.rounds.forEach((e, n) => {
-			let r = this.x(e.start), i = this.x(e.end), a = (this.growth[n] ?? 0) * ZS;
-			t.fillStyle = e.winner ? IS[e.winner] : LS, t.fillRect(r, BS - a, Math.max(1, i - r - US), VS + a * 2);
+		t.setTransform(e, 0, 0, e, 0, 0), t.clearRect(0, 0, this.width, US), t.fillStyle = GS, t.fillRect(0, 0, this.width, US), t.fillStyle = "#23262b", t.fillRect(0, VS, this.width, HS), this.data.rounds.forEach((e, n) => {
+			let r = this.x(e.start), i = this.x(e.end), a = (this.growth[n] ?? 0) * QS;
+			t.fillStyle = e.winner ? LS[e.winner] : RS, t.fillRect(r, VS - a, Math.max(1, i - r - WS), HS + a * 2);
 		}), t.strokeStyle = "#fff", t.lineWidth = 2, t.font = "600 10px system-ui, sans-serif", t.textAlign = "center", t.textBaseline = "top";
 		for (let e of this.data.highlights) {
 			let n = this.x(e.start), r = Math.max(3, this.x(e.end) - n);
-			t.strokeRect(n, BS - 1, r, 14), t.fillStyle = "#fff", t.fillText(String(e.index), n + r / 2, 33);
+			t.strokeRect(n, VS - 1, r, 14), t.fillStyle = "#fff", t.fillText(String(e.index), n + r / 2, 33);
 		}
 		this.markerBoxes = [];
 		let n = -Infinity;
 		for (let e of this.data.markers) {
 			let r = Math.round(this.x(e.time)) + .5;
 			if (r < -40 || r > this.width + 40) continue;
-			if (t.strokeStyle = RS[e.kind], e.kind === "kill" || e.kind === "death") {
-				let i = this.markerIcons(e), a = i.map((e) => e.width * GS / e.height), o = a.reduce((e, t) => e + t, 0) + Math.max(0, i.length - 1), s = r - o / 2;
+			if (t.strokeStyle = zS[e.kind], e.kind === "kill" || e.kind === "death") {
+				let i = this.markerIcons(e), a = i.map((e) => e.width * KS / e.height), o = a.reduce((e, t) => e + t, 0) + Math.max(0, i.length - 1), s = r - o / 2;
 				if (i.length && s >= n + 2) {
-					let r = s, c = BS - ZS - 1 - GS;
+					let r = s, c = VS - QS - 1 - KS;
 					t.globalCompositeOperation = "lighter", i.forEach((e, n) => {
-						t.drawImage(e.image, r, c, a[n], GS), r += a[n] + 1;
+						t.drawImage(e.image, r, c, a[n], KS), r += a[n] + 1;
 					}), t.globalCompositeOperation = "source-over", n = s + o, this.markerBoxes.push({
 						left: s,
 						right: s + o,
@@ -25779,7 +25796,7 @@ var Jy = class e {
 					});
 					continue;
 				}
-				t.lineWidth = 2, t.beginPath(), t.moveTo(r, BS - 2), t.lineTo(r, 6), t.stroke(), this.markerBoxes.push({
+				t.lineWidth = 2, t.beginPath(), t.moveTo(r, VS - 2), t.lineTo(r, 6), t.stroke(), this.markerBoxes.push({
 					left: r - 3,
 					right: r + 3,
 					marker: e
@@ -25787,7 +25804,7 @@ var Jy = class e {
 				continue;
 			}
 			t.lineWidth = 1.5, t.beginPath();
-			let i = BS - 8;
+			let i = VS - 8;
 			t.moveTo(r, i - 4), t.lineTo(r + 4, i), t.lineTo(r, 14), t.lineTo(r - 4, i), t.closePath(), t.stroke(), this.markerBoxes.push({
 				left: r - 5,
 				right: r + 5,
@@ -25799,7 +25816,7 @@ var Jy = class e {
 			t.fillStyle = "rgba(255, 255, 255, 0.22)", t.fillRect(e, 0, Math.max(2, n - e), 32), t.fillStyle = "#ffe14d", t.fillRect(e - 1, 0, 2, 32), t.fillRect(n - 1, 0, 2, 32);
 		}
 		if (this.span() < this.data.length - .01) {
-			let e = HS - 3;
+			let e = US - 3;
 			t.fillStyle = "rgba(255, 255, 255, 0.15)", t.fillRect(0, e, this.width, 2), t.fillStyle = "rgba(255, 255, 255, 0.7)";
 			let n = this.view.start / this.data.length * this.width;
 			t.fillRect(n, e, Math.max(3, this.span() / this.data.length * this.width), 2);
@@ -25811,4 +25828,4 @@ var Jy = class e {
 	}
 };
 //#endregion
-export { Xl as END_CARD_SECONDS, Ll as HIGHLIGHT_WEIGHTS, NS as HighlightReel, FS as ReelPlayer, Ol as ReplaySession, $S as TimelineView, Cl as chainGameFiles, Fl as defaultReelPlayer, su as demoTimeOfServerTime, iu as drawEndCard, Yl as englishReelText, Wl as findHighlightCandidates, Il as findReelPlayer, gl as httpGameFiles, ou as parseServerHudLog, Kl as pickMatchMvp, ql as pickPlayerHighlights, Pl as reelRoster, cu as serverHudOverrides, Al as toHighlightInput };
+export { Xl as END_CARD_SECONDS, Ll as HIGHLIGHT_WEIGHTS, PS as HighlightReel, IS as ReelPlayer, Ol as ReplaySession, eC as TimelineView, Cl as chainGameFiles, Fl as defaultReelPlayer, su as demoTimeOfServerTime, iu as drawEndCard, Yl as englishReelText, Wl as findHighlightCandidates, Il as findReelPlayer, gl as httpGameFiles, ou as parseServerHudLog, Kl as pickMatchMvp, ql as pickPlayerHighlights, Pl as reelRoster, cu as serverHudOverrides, Al as toHighlightInput };
