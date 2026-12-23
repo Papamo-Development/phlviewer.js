@@ -100,8 +100,11 @@ const drawRow = (
   context.fillText(fitText(context, player.name.toUpperCase(), width - numberWidth - pad * 2), nameCentre, y + 9 * unit)
   context.font = `600 ${10 * unit}px ${FONT}`
   context.fillStyle = 'rgba(255, 255, 255, 0.72)'
-  // Kills / deaths / assists; a dash when the match server recorded no assists.
-  const tally = `${player.kills}/${player.deaths}/${player.assists ?? '-'}`
+  // Kills, assists, deaths; assists are left out when the match server recorded none.
+  const tally =
+    player.assists === null
+      ? `K ${player.kills}   D ${player.deaths}`
+      : `K ${player.kills}   A ${player.assists}   D ${player.deaths}`
   context.fillText(tally, nameCentre, y + 21 * unit)
 
   const icon = player.alive && player.icon ? icons.get(player.icon) : undefined
