@@ -12,6 +12,8 @@ export type SpectatorPlayer = {
     health: number | null;
     kills: number;
     deaths: number;
+    /** Null when the match server recorded no assists. */
+    assists: number | null;
     /** HUD sprite name of the held weapon, such as `d_ak47`. */
     icon: string | null;
     followed: boolean;

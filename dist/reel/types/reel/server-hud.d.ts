@@ -12,10 +12,12 @@ export type ServerHudRow = {
     money: number;
     armor: number;
     helmet: boolean;
+    /** Assists so far in the match; null in logs written before the server recorded them. */
+    assists: number | null;
 };
 /**
  * Reads the log: one row per line, tab-separated
- * `time slot money armor helmet`. Lines that do not parse are skipped.
+ * `time slot money armor helmet [assists]`. Lines that do not parse are skipped.
  */
 export declare const parseServerHudLog: (text: string) => ServerHudRow[];
 /**
@@ -29,3 +31,9 @@ export declare const demoTimeOfServerTime: (clock: ServerClockSample[], serverTi
  * each demo time. Null before the player's first row.
  */
 export declare const serverHudOverrides: (rows: ServerHudRow[], clock: ServerClockSample[], slot: number) => ((demoTime: number) => HudOverrides | null) | null;
+/**
+ * Every player's assists at a demo time, from the server log: a kill message
+ * names no assister, so the demo alone cannot tell. Null when the log has no
+ * assists (an older match, or a server that does not record them).
+ */
+export declare const serverAssists: (rows: ServerHudRow[], clock: ServerClockSample[]) => ((demoTime: number) => Map<number, number>) | null;

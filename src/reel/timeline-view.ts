@@ -63,6 +63,7 @@ export class TimelineView {
   /** Index of the round under the pointer, and each round's growth from 0 to 1. */
   /** The stretch of the match shown, in demo seconds. */
   private view: { start: number; end: number }
+  private pending = 0
   private hoveredRound = -1
   /** Where each marker was last drawn, for hover. */
   private markerBoxes: { left: number; right: number; marker: TimelineMarker }[] = []
@@ -204,10 +205,30 @@ export class TimelineView {
    * stay; a track that showed the whole match keeps showing all of it.
    */
   setData(data: TimelineData): void {
-    const whole = this.span() >= this.data.length - 0.01
+    const whole = this.span() >= this.total() - 0.01
     this.data = data
-    if (whole) this.view = { start: 0, end: data.length }
+    if (whole) this.view = { start: 0, end: this.total() }
     this.draw()
+  }
+
+  /**
+   * Seconds of the match that exist but are not loaded yet, drawn as a hatched
+   * stretch after the loaded part: what is still downloading, and what a
+   * delayed live match has not released. Zero for a finished recording.
+   */
+  setPending(seconds: number): void {
+    const pending = Math.max(0, Number.isFinite(seconds) ? seconds : 0)
+    if (Math.abs(pending - this.pending) < 0.5) return
+    const whole = this.span() >= this.total() - 0.01
+    this.pending = pending
+    if (whole) this.view = { start: 0, end: this.total() }
+    else this.setView(this.view.start, this.view.end)
+    this.draw()
+  }
+
+  /** The loaded match plus what is not loaded yet. */
+  private total(): number {
+    return this.data.length + this.pending
   }
 
   /** Removes the marked section. */
@@ -246,7 +267,7 @@ export class TimelineView {
 
   /** Sets the visible window, kept inside the match and at least MIN_VIEW long. */
   private setView(start: number, end: number): void {
-    const length = this.data.length
+    const length = this.total()
     const span = Math.min(length, Math.max(MIN_VIEW, end - start))
     const clamped = Math.min(Math.max(start, 0), length - span)
     this.view = { start: clamped, end: clamped + span }
@@ -255,7 +276,7 @@ export class TimelineView {
 
   /** Ctrl+wheel zooms around the pointer; a plain wheel pans once zoomed in. */
   private wheel(event: WheelEvent): void {
-    const zoomed = this.span() < this.data.length - 0.01
+    const zoomed = this.span() < this.total() - 0.01
     if (!event.ctrlKey && !zoomed) return
     event.preventDefault()
     // Pixels, lines or pages: bring every wheel to roughly pixels.
@@ -264,7 +285,7 @@ export class TimelineView {
       const anchor = this.timeAt(event.offsetX)
       const fraction = event.offsetX / Math.max(this.width, 1)
       const span = this.span() * Math.exp(event.deltaY * scale * ZOOM_SPEED)
-      const clamped = Math.min(this.data.length, Math.max(MIN_VIEW, span))
+      const clamped = Math.min(this.total(), Math.max(MIN_VIEW, span))
       this.setView(anchor - fraction * clamped, anchor - fraction * clamped + clamped)
     } else {
       const delta = (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) * scale
@@ -368,6 +389,29 @@ export class TimelineView {
       context.fillRect(left, BAR_TOP - grow, Math.max(1, right - left - ROUND_GAP), BAR_HEIGHT + grow * 2)
     })
 
+    // Not loaded yet: a darker, hatched stretch after the last loaded moment.
+    if (this.pending > 0) {
+      const left = Math.max(0, this.x(this.data.length))
+      const right = Math.min(this.width, this.x(this.total()))
+      if (right > left) {
+        context.save()
+        context.beginPath()
+        context.rect(left, BAR_TOP, right - left, BAR_HEIGHT)
+        context.clip()
+        context.fillStyle = '#15171a'
+        context.fillRect(left, BAR_TOP, right - left, BAR_HEIGHT)
+        context.strokeStyle = 'rgba(255, 255, 255, 0.16)'
+        context.lineWidth = 1
+        context.beginPath()
+        for (let x = left - BAR_HEIGHT; x < right; x += 6) {
+          context.moveTo(x, BAR_TOP + BAR_HEIGHT)
+          context.lineTo(x + BAR_HEIGHT, BAR_TOP)
+        }
+        context.stroke()
+        context.restore()
+      }
+    }
+
     // Highlight clips: a white outline on the bar and a label below.
     context.strokeStyle = '#fff'
     context.lineWidth = 2
@@ -458,13 +502,13 @@ export class TimelineView {
     }
 
     // Overview line while zoomed in: the whole match, with the visible window lit.
-    if (this.span() < this.data.length - 0.01) {
+    if (this.span() < this.total() - 0.01) {
       const y = HEIGHT - 3
       context.fillStyle = 'rgba(255, 255, 255, 0.15)'
       context.fillRect(0, y, this.width, 2)
       context.fillStyle = 'rgba(255, 255, 255, 0.7)'
-      const left = (this.view.start / this.data.length) * this.width
-      context.fillRect(left, y, Math.max(3, (this.span() / this.data.length) * this.width), 2)
+      const left = (this.view.start / this.total()) * this.width
+      context.fillRect(left, y, Math.max(3, (this.span() / this.total()) * this.width), 2)
     }
 
     // Playhead.

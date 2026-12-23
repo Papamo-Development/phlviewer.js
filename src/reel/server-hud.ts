@@ -13,22 +13,24 @@ export type ServerHudRow = {
   money: number
   armor: number
   helmet: boolean
+  /** Assists so far in the match; null in logs written before the server recorded them. */
+  assists: number | null
 }
 
 const MAX_ROWS = 200_000
 
 /**
  * Reads the log: one row per line, tab-separated
- * `time slot money armor helmet`. Lines that do not parse are skipped.
+ * `time slot money armor helmet [assists]`. Lines that do not parse are skipped.
  */
 export const parseServerHudLog = (text: string): ServerHudRow[] => {
   const rows: ServerHudRow[] = []
   for (const line of text.split(/\r?\n/)) {
     if (rows.length >= MAX_ROWS) break
-    const [time, slot, money, armor, helmet] = line.split('\t').map(Number)
+    const [time, slot, money, armor, helmet, assists] = line.split('\t').map(Number)
     if (![time, slot, money, armor, helmet].every(Number.isFinite)) continue
     if (slot < 1 || slot > 32 || money < 0 || armor < 0) continue
-    rows.push({ time, slot, money: Math.round(money), armor: Math.round(armor), helmet: helmet === 1 })
+    rows.push({ time, slot, money: Math.round(money), armor: Math.round(armor), helmet: helmet === 1, assists: Number.isInteger(assists) && assists >= 0 ? assists : null })
   }
   return rows
 }
@@ -86,5 +88,30 @@ export const serverHudOverrides = (
     if (low < 0) return null
     const { money, armor, helmet } = placed[low].row
     return { money, armor, helmet: helmet && armor > 0 }
+  }
+}
+
+/**
+ * Every player's assists at a demo time, from the server log: a kill message
+ * names no assister, so the demo alone cannot tell. Null when the log has no
+ * assists (an older match, or a server that does not record them).
+ */
+export const serverAssists = (
+  rows: ServerHudRow[],
+  clock: ServerClockSample[]
+): ((demoTime: number) => Map<number, number>) | null => {
+  const placed = rows
+    .filter((row) => row.assists !== null)
+    .map((row) => ({ slot: row.slot, assists: row.assists!, demoTime: demoTimeOfServerTime(clock, row.time) }))
+    .filter((entry): entry is { slot: number; assists: number; demoTime: number } => entry.demoTime !== null)
+    .sort((a, b) => a.demoTime - b.demoTime)
+  if (!placed.length) return null
+  return (demoTime) => {
+    const assists = new Map<number, number>()
+    for (const entry of placed) {
+      if (entry.demoTime > demoTime) break
+      assists.set(entry.slot, entry.assists)
+    }
+    return assists
   }
 }

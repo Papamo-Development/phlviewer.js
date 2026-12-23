@@ -29,6 +29,7 @@ export declare class TimelineView {
     /** Index of the round under the pointer, and each round's growth from 0 to 1. */
     /** The stretch of the match shown, in demo seconds. */
     private view;
+    private pending;
     private hoveredRound;
     /** Where each marker was last drawn, for hover. */
     private markerBoxes;
@@ -58,6 +59,14 @@ export declare class TimelineView {
      * stay; a track that showed the whole match keeps showing all of it.
      */
     setData(data: TimelineData): void;
+    /**
+     * Seconds of the match that exist but are not loaded yet, drawn as a hatched
+     * stretch after the loaded part: what is still downloading, and what a
+     * delayed live match has not released. Zero for a finished recording.
+     */
+    setPending(seconds: number): void;
+    /** The loaded match plus what is not loaded yet. */
+    private total;
     /** Removes the marked section. */
     clearSection(): void;
     /** Moves the playhead to a demo time; null hides it. */

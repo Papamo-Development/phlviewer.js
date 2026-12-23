@@ -32,3 +32,19 @@ test('the HUD shows the last values logged before each moment', () => {
   assert.deepEqual(hud(12), { money: 150, armor: 0, helmet: false })
   assert.equal(serverHudOverrides(rows, clock, 9), null)
 })
+
+test('assists come from the sixth column and are absent in older logs', async () => {
+  const { parseServerHudLog, serverAssists } = await import('../src/reel/server-hud.ts')
+  const clock = [
+    { demoTime: 0, serverTime: 100, mapIndex: 0 },
+    { demoTime: 100, serverTime: 200, mapIndex: 0 }
+  ]
+  const old = parseServerHudLog('110.000\t1\t800\t0\t0\n')
+  assert.equal(old[0].assists, null)
+  assert.equal(serverAssists(old, clock), null)
+  const rows = parseServerHudLog('110.000\t1\t800\t0\t0\t0\n150.000\t1\t1100\t0\t0\t1\n160.000\t2\t800\t100\t1\t2\n')
+  const at = serverAssists(rows, clock)
+  assert.deepEqual([...at(5)], [])
+  assert.deepEqual([...at(55)], [[1, 1]])
+  assert.deepEqual([...at(90)], [[1, 1], [2, 2]])
+})

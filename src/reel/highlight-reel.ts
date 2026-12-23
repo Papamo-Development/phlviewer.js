@@ -11,7 +11,7 @@ import {
 import { ReelAssets, viewModelMap, type GameFileSource } from './assets.ts'
 import { englishReelText, type ReelText } from './text.ts'
 import { END_CARD_SECONDS, drawEndCard, type EndCard } from './end-card.ts'
-import { serverHudOverrides, type ServerHudRow } from './server-hud.ts'
+import { serverAssists, serverHudOverrides, type ServerHudRow } from './server-hud.ts'
 import { mapWadNames, parseMap } from './world.ts'
 import { SKY_SIDES, buildSky, skyImagePaths } from './sky.ts'
 import { loadKillIcons, type KillIcons } from './kill-icons.ts'
@@ -154,6 +154,8 @@ export class HighlightReel {
   private highlightInput: HighlightInput
   private hudOverrides: ((demoTime: number) => HudOverrides | null) | null
   /** What `follow` needs to rebuild the clips and HUD numbers for another player. */
+  private assistRows: ServerHudRow[] | null = null
+  private assistLookup: ((demoTime: number) => Map<number, number>) | null = null
   private refollow: { candidates: ReturnType<typeof findHighlightCandidates>; maxClips: number; serverHud: ServerHudRow[] | null } | null = null
   /** Where the observer's HUD drew each player, in canvas pixels, for `playerAt`. */
   private rows: SpectatorRow[] = []
@@ -431,6 +433,16 @@ export class HighlightReel {
     this.hudOverrides = this.refollow.serverHud
       ? serverHudOverrides(this.refollow.serverHud, this.session.matchEvents.clock ?? [], this.followed)
       : null
+  }
+
+  /** Assists of every player at a demo time, from the server log; null when it has none. */
+  private assistsAt(demoTime: number): Map<number, number> | null {
+    const rows = this.refollow?.serverHud ?? null
+    if (rows !== this.assistRows) {
+      this.assistRows = rows
+      this.assistLookup = rows ? serverAssists(rows, this.session.matchEvents.clock ?? []) : null
+    }
+    return this.assistLookup ? this.assistLookup(demoTime) : null
   }
 
   /**
@@ -733,6 +745,7 @@ export class HighlightReel {
         kills.set(event.killerSlot, (kills.get(event.killerSlot) ?? 0) + 1)
       }
     }
+    const assists = this.assistsAt(demoTime)
     const players: SpectatorPlayer[] = [...seen]
       .sort(([left], [right]) => left - right)
       .map(([index, known]) => {
@@ -747,6 +760,7 @@ export class HighlightReel {
           health: health === undefined ? null : health,
           kills: kills.get(index) ?? 0,
           deaths: deaths.get(index) ?? 0,
+          assists: assists ? (assists.get(index) ?? 0) : null,
           icon: held ? killIconName(held) : null,
           followed: index === eyes,
           position: player

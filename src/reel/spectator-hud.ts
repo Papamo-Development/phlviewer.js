@@ -14,6 +14,8 @@ export type SpectatorPlayer = {
   health: number | null
   kills: number
   deaths: number
+  /** Null when the match server recorded no assists. */
+  assists: number | null
   /** HUD sprite name of the held weapon, such as `d_ak47`. */
   icon: string | null
   followed: boolean
@@ -98,7 +100,11 @@ const drawRow = (
   context.fillText(fitText(context, player.name.toUpperCase(), width - numberWidth - pad * 2), nameCentre, y + 9 * unit)
   context.font = `600 ${10 * unit}px ${FONT}`
   context.fillStyle = 'rgba(255, 255, 255, 0.72)'
-  context.fillText(`K ${player.kills}   D ${player.deaths}`, nameCentre, y + 21 * unit)
+  const tally =
+    player.assists === null
+      ? `K ${player.kills}   D ${player.deaths}`
+      : `K ${player.kills}   D ${player.deaths}   A ${player.assists}`
+  context.fillText(tally, nameCentre, y + 21 * unit)
 
   const icon = player.alive && player.icon ? icons.get(player.icon) : undefined
   if (icon) {

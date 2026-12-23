@@ -96,6 +96,8 @@ export declare class HighlightReel {
     private highlightInput;
     private hudOverrides;
     /** What `follow` needs to rebuild the clips and HUD numbers for another player. */
+    private assistRows;
+    private assistLookup;
     private refollow;
     /** Where the observer's HUD drew each player, in canvas pixels, for `playerAt`. */
     private rows;
@@ -169,6 +171,8 @@ export declare class HighlightReel {
      * armor rows when given. A timeline made earlier must be made again.
      */
     refresh(serverHud?: ServerHudRow[] | null): void;
+    /** Assists of every player at a demo time, from the server log; null when it has none. */
+    private assistsAt;
     /**
      * The player whose row on the observer's HUD is at a canvas pixel of the
      * frame last drawn, as a reference for `follow`; null elsewhere.
