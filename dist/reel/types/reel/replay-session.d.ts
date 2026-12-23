@@ -104,11 +104,14 @@ export declare const eyeHeight: (entity: any) => number;
  * anywhere without decoding the whole match again.
  */
 export declare class ReplaySession {
-    readonly mapName: string;
+    /** The first map's name; empty until a live demo's loading part has arrived. */
+    get mapName(): string;
     /** The demo's network protocol: 45 for CS 1.3, 47 and 48 for CS 1.6; 0 when unknown. */
     netProtocol: number;
-    readonly length: number;
-    readonly matchEvents: ExtractedMatchEvents;
+    /** Seconds that can be played; grows while a live demo is still arriving. */
+    get length(): number;
+    get matchEvents(): ExtractedMatchEvents;
+    private stream;
     private readonly parsed;
     private state;
     private sampler;
@@ -123,6 +126,21 @@ export declare class ReplaySession {
     private soundRecorder;
     private constructor();
     static fromBuffer(buffer: ArrayBuffer): ReplaySession;
+    /**
+     * A session on a demo that is still being recorded. It is empty until
+     * `append` has delivered the loading part (`mapName` is then set), and
+     * `length` grows as later bytes arrive.
+     */
+    static live(): ReplaySession;
+    /**
+     * Adds the next bytes of a live demo, in any split. Returns true when more
+     * of the match became playable.
+     */
+    append(bytes: Uint8Array): boolean;
+    /** How many bytes of a live demo have arrived; the next request starts here. */
+    get byteLength(): number;
+    /** False while a live demo is still being recorded. */
+    get complete(): boolean;
     /** Every model the demo's current map precached, as the server named them. */
     get modelNames(): string[];
     /** The model of an entity attached to `player`, when it is a weapon model. The demo does not always carry the entity's move type, so the attachment alone decides. */

@@ -54,7 +54,14 @@ export type HighlightReelOptions = {
    * server clock it records. Used when `hudOverrides` is not given.
    */
   serverHud?: ServerHudRow[]
-  demo: ArrayBuffer
+  /** The finished demo file. Leave out when `live` is given. */
+  demo?: ArrayBuffer
+  /**
+   * A session on a demo still being recorded (`ReplaySession.live()`), already
+   * fed past its loading part and far enough that the roster has players.
+   * Keep appending to it and call `refresh()` after each append that grew.
+   */
+  live?: ReplaySession
   files: GameFileSource
   /** Output size in pixels. Use 1920x1080 for landscape or 1080x1920 for phone video. */
   width: number
@@ -141,10 +148,10 @@ export class HighlightReel {
   /** The HUD sprites: kill feed icons, HUD digits and icons, damage arcs. */
   readonly killIcons: KillIcons
   private readonly assets: ReelAssets
-  private readonly roundStarts: ReadonlyMap<number, number>
-  private readonly roundLabels: ReadonlyMap<number, number>
+  private roundStarts: ReadonlyMap<number, number>
+  private roundLabels: ReadonlyMap<number, number>
   private readonly text: ReelText
-  private readonly highlightInput: HighlightInput
+  private highlightInput: HighlightInput
   private hudOverrides: ((demoTime: number) => HudOverrides | null) | null
   /** What `follow` needs to rebuild the clips and HUD numbers for another player. */
   private refollow: { candidates: ReturnType<typeof findHighlightCandidates>; maxClips: number; serverHud: ServerHudRow[] | null } | null = null
@@ -214,7 +221,7 @@ export class HighlightReel {
   }
 
   static async create(options: HighlightReelOptions): Promise<HighlightReel> {
-    const session = ReplaySession.fromBuffer(options.demo)
+    const session = options.live ?? ReplaySession.fromBuffer(options.demo as ArrayBuffer)
     const highlightInput = toHighlightInput(session.matchEvents, session.length)
     const candidates = findHighlightCandidates(highlightInput)
     const roundStarts = new Map(highlightInput.rounds.map((round) => [round.round, round.startTime]))
@@ -229,7 +236,8 @@ export class HighlightReel {
       defaultReelPlayer(roster)
     if (!player) throw new Error('The demo has no players to follow.')
     let reelStart = 0
-    const clips = pickPlayerHighlights(candidates, player, options.maxClips ?? 3).map((clip) => {
+    // A match still being played has no highlights yet: they are picked from the whole match.
+    const clips = (options.live ? [] : pickPlayerHighlights(candidates, player, options.maxClips ?? 3)).map((clip) => {
       const placed = { ...clip, reelStart }
       reelStart += clip.endTime - clip.startTime
       return placed
@@ -402,6 +410,27 @@ export class HighlightReel {
     this.standIn = null
     this.setEndCard(this.endCardAsked)
     this.scene.placeFreeBehindFollowed()
+  }
+
+  /** True while the demo is still being recorded and more of it can arrive. */
+  get live(): boolean {
+    return !this.session.complete
+  }
+
+  /**
+   * Takes in what a live demo's session has received since the reel was made
+   * or last refreshed: new rounds, players and events, and the money and
+   * armor rows when given. A timeline made earlier must be made again.
+   */
+  refresh(serverHud?: ServerHudRow[] | null): void {
+    this.highlightInput = toHighlightInput(this.session.matchEvents, this.session.length)
+    this.roundStarts = new Map(this.highlightInput.rounds.map((round) => [round.round, round.startTime]))
+    this.roundLabels = new Map(countRounds(this.highlightInput).map((round) => [round.round, round.label]))
+    if (!this.refollow) return
+    if (serverHud !== undefined) this.refollow.serverHud = serverHud
+    this.hudOverrides = this.refollow.serverHud
+      ? serverHudOverrides(this.refollow.serverHud, this.session.matchEvents.clock ?? [], this.followed)
+      : null
   }
 
   /**

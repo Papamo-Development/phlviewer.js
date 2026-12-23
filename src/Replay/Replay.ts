@@ -839,3 +839,227 @@ export class Replay {
     return readFrame(r, deltaDecoders, customMessages)
   }
 }
+
+const HEADER_SIZE = 544
+
+/**
+ * The byte size of the frame at `offset`, or -1 while part of it has not
+ * arrived yet. Throws on a frame type the format does not have.
+ */
+export const frameSizeAt = (view: DataView, offset: number, limit: number): number => {
+  if (offset + 9 > limit) return -1
+  const type = view.getUint8(offset)
+  const body = offset + 9
+  switch (type) {
+    case 0:
+    case 1: {
+      if (body + 468 > limit) return -1
+      const size = 9 + 468 + view.getUint32(body + 464, true)
+      return offset + size <= limit ? size : -1
+    }
+    case 2:
+    case 5:
+      return 9
+    case 3:
+      return offset + 73 <= limit ? 73 : -1
+    case 4:
+      return offset + 41 <= limit ? 41 : -1
+    case 6:
+      return offset + 93 <= limit ? 93 : -1
+    case 7:
+      return offset + 17 <= limit ? 17 : -1
+    case 8: {
+      if (body + 8 > limit) return -1
+      const size = 9 + 8 + view.getUint32(body + 4, true) + 16
+      return offset + size <= limit ? size : -1
+    }
+    case 9: {
+      if (body + 4 > limit) return -1
+      const size = 9 + 4 + view.getUint32(body, true)
+      return offset + size <= limit ? size : -1
+    }
+    default:
+      throw new Error('Encountered error while reading replay')
+  }
+}
+
+/**
+ * Parses a demo that is still being recorded. Bytes are appended as they
+ * arrive, in any split; the result holds everything up to the last finished
+ * ten-second chunk and has the shape parseIntoChunks returns, so a session
+ * built on it plays what has arrived and sees more after each append.
+ *
+ * A demo in progress has no directory yet (the recorder writes it on stop),
+ * so the segments are found from the frames: the loading segment ends at its
+ * first type 5 frame and the playback segment follows it directly.
+ */
+export class ReplayStream {
+  /** What has been parsed so far; the same object for the stream's whole life. */
+  readonly parsed: any
+  /** True once the recording's closing frame has been read. */
+  finished = false
+  private bytes = new Uint8Array(1 << 20)
+  private used = 0
+  private reader = new Reader(this.bytes.buffer as ArrayBuffer)
+  private offset = HEADER_SIZE
+  private phase: 'header' | 'loading' | 'playback' = 'header'
+  private readonly state = new ReplayState()
+  private readonly events = new MatchEventExtractor()
+  private currentMap: ReplayMap | undefined
+  private currentChunk: ReplayChunk | undefined
+  private chunkOffset = 0
+  private lastTime = 0
+
+  constructor() {
+    this.parsed = {
+      length: 0,
+      gameDir: '',
+      maps: [],
+      deltaDecoders: getInitialDeltaDecoders(),
+      customMessages: [],
+      highlights: new HighlightAnalyzer().finish(0),
+      matchEvents: this.events.finish(),
+      moments: [],
+      header: null
+    }
+    this.parsed.moments = buildDemoMoments(this.parsed.matchEvents)
+  }
+
+  /** How many bytes have been appended; the next range to ask for starts here. */
+  get byteLength(): number {
+    return this.used
+  }
+
+  /** Adds the next bytes of the file. Returns true when a new chunk became playable. */
+  append(data: Uint8Array): boolean {
+    if (this.finished || data.length === 0) return false
+    if (this.used + data.length > this.bytes.length) {
+      const grown = new Uint8Array(Math.max(this.bytes.length * 2, this.used + data.length))
+      grown.set(this.bytes.subarray(0, this.used))
+      this.bytes = grown
+      this.reader = new Reader(grown.buffer as ArrayBuffer)
+    }
+    this.bytes.set(data, this.used)
+    this.used += data.length
+
+    if (this.phase === 'header') {
+      if (this.used < HEADER_SIZE) return false
+      this.reader.seek(0)
+      if (!checkType(this.reader)) throw new Error('Invalid replay file format')
+      this.parsed.header = readHeader(this.reader)
+      this.parsed.gameDir = this.parsed.header.modName
+      this.phase = 'loading'
+    }
+
+    const before = this.parsed.length
+    const view = this.reader.data
+    while (!this.finished) {
+      const size = frameSizeAt(view, this.offset, this.used)
+      if (size < 0) break
+      const start = this.offset
+      this.reader.seek(start)
+      const frame = readFrame(this.reader, this.parsed.deltaDecoders, this.parsed.customMessages)
+      this.offset = start + size
+      if (this.phase === 'loading') this.loadingFrame(frame)
+      else this.playbackFrame(frame, start)
+    }
+    if (this.parsed.length === before && !this.finished) return false
+    this.parsed.matchEvents = this.events.finish()
+    this.parsed.moments = buildDemoMoments(this.parsed.matchEvents)
+    return true
+  }
+
+  private noteMap(frame: any): boolean {
+    if (frame.type >= 2) return false
+    const serverInfo = frame.data.find((message: any) => message.type === FrameData.SVC.SERVERINFO)
+    if (serverInfo) {
+      this.currentMap = new ReplayMap(serverInfo.data.mapFileName)
+      this.parsed.maps.push(this.currentMap)
+    }
+    const resourceList = frame.data.find((message: any) => message.type === FrameData.SVC.RESOURCELIST)
+    if (resourceList && this.currentMap) this.currentMap.setResources(resourceList.data)
+    return Boolean(serverInfo)
+  }
+
+  private feed(frame: any): void {
+    this.state.feedFrame(
+      frame,
+      this.currentMap?.resources.models,
+      this.currentMap?.resources.sounds,
+      this.currentMap?.resources.events
+    )
+  }
+
+  private loadingFrame(frame: any): void {
+    this.feed(frame)
+    this.noteMap(frame)
+    if (frame.type !== 5) return
+    if (!this.currentMap) throw new Error('Error while parsing replay.')
+    this.phase = 'playback'
+    this.chunkOffset = this.offset
+    this.currentChunk = new ReplayChunk(this.state, 0)
+    this.currentMap.addChunk(this.currentChunk)
+  }
+
+  /** Gives the open chunk its frames, from its first up to `end`, and makes it playable. */
+  private closeChunk(end: number, time: number): void {
+    const chunk = this.currentChunk as ReplayChunk
+    chunk.timeLength = time - chunk.startTime
+    chunk.setData(this.bytes.subarray(this.chunkOffset, end))
+    this.parsed.length = Math.max(this.parsed.length, time)
+  }
+
+  private openChunk(start: number, time: number): void {
+    this.chunkOffset = start
+    this.currentChunk = new ReplayChunk(this.state, time)
+    ;(this.currentMap as ReplayMap).addChunk(this.currentChunk)
+  }
+
+  private playbackFrame(frame: any, start: number): void {
+    const map = this.currentMap as ReplayMap
+    if (frame.type === 5) {
+      // The recorder's closing frame: the last chunk ends with it.
+      this.closeChunk(this.offset, this.lastTime)
+      this.finished = true
+      return
+    }
+    this.feed(frame)
+    const mapIndex = Math.max(0, this.parsed.maps.indexOf(map))
+    this.events.observe(frame, this.state.players, mapIndex, map.name)
+    this.lastTime = frame.time
+
+    if (frame.type < 2) {
+      if (this.noteMap(frame)) {
+        // A new map starts a new chunk at this frame; the old map keeps the old one.
+        const chunk = this.currentChunk as ReplayChunk
+        chunk.timeLength = frame.time - chunk.startTime
+        chunk.setData(this.bytes.subarray(this.chunkOffset, start))
+        this.openChunk(start, frame.time)
+        return
+      }
+      const sounds = (this.currentMap as ReplayMap).resources.sounds
+      for (const message of frame.data) {
+        if (message.type === FrameData.SVC.SOUND || message.type === FrameData.SVC.SPAWNSTATICSOUND) {
+          const sound = sounds.find((candidate: any) => candidate.index === message.data.soundIndex)
+          if (sound) sound.used = true
+        } else if (message.type === FrameData.SVC.STUFFTEXT) {
+          for (const command of message.data.commands) {
+            if ((command.func === 'speak' || command.func === 'spk') && command.params.length === 1) {
+              const sound = sounds.find((candidate: any) => candidate.name === `${command.params[0]}.wav`)
+              if (sound) sound.used = true
+            }
+          }
+        }
+      }
+    } else if (frame.type === 8) {
+      const sound = map.resources.sounds.find((candidate: any) => candidate.name === frame.sound.sample)
+      if (sound) sound.used = true
+    }
+
+    const chunk = this.currentChunk as ReplayChunk
+    if (chunk.startTime + 10 < frame.time) {
+      this.closeChunk(start, frame.time)
+      this.openChunk(start, frame.time)
+    }
+  }
+}

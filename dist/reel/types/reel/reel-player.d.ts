@@ -9,6 +9,8 @@ export type ReelSection = {
 };
 export type ReelPlayerState = {
     playing: boolean;
+    /** Playing, but stopped at the end of what a live match has delivered so far. */
+    waiting: boolean;
     position: ReelPosition;
     /** Length of what is playing: the reel, or the whole match. */
     length: number;
@@ -26,6 +28,8 @@ export declare class ReelPlayer {
     readonly reel: HighlightReel;
     private readonly onChange;
     private playingNow;
+    /** Playing, but stopped at the end of what a live match has delivered so far. */
+    private waitingNow;
     private position;
     private volumeLevel;
     private marked;
@@ -46,6 +50,10 @@ export declare class ReelPlayer {
     /** Plays `buffer` so that its time `offset` is heard at context time `at`. */
     private schedule;
     play(): Promise<void>;
+    /** Stops the clock at the end of what has arrived, still counted as playing. */
+    private waitAtEnd;
+    /** Call after a live reel was refreshed: playback that was waiting for more goes on. */
+    grew(): void;
     toggle(): void;
     /** Moves to `time` in the current mode; keeps playing if it was playing. */
     seek(time: number): void;

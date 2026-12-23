@@ -8,6 +8,8 @@ export type ReelSection = { start: number; end: number }
 
 export type ReelPlayerState = {
   playing: boolean
+  /** Playing, but stopped at the end of what a live match has delivered so far. */
+  waiting: boolean
   position: ReelPosition
   /** Length of what is playing: the reel, or the whole match. */
   length: number
@@ -24,6 +26,8 @@ export type ReelPlayerState = {
  */
 export class ReelPlayer {
   private playingNow = false
+  /** Playing, but stopped at the end of what a live match has delivered so far. */
+  private waitingNow = false
   private position: ReelPosition = { mode: 'reel', time: 0 }
   private volumeLevel = 1
   private marked: ReelSection | null = null
@@ -47,6 +51,7 @@ export class ReelPlayer {
       this.position.mode === 'reel' ? this.reel.locate(this.position.time).demoTime : this.position.time
     return {
       playing: this.playingNow,
+      waiting: this.waitingNow,
       position: { ...this.position },
       length: this.length(),
       demoTime,
@@ -76,6 +81,7 @@ export class ReelPlayer {
   }
 
   pause(): void {
+    this.waitingNow = false
     this.run++
     this.stopAudio()
     this.playingNow = false
@@ -109,7 +115,12 @@ export class ReelPlayer {
     const context = this.audioContext
     await context.resume()
     const position = this.position
-    if (position.time >= this.length() - 0.05) position.time = 0
+    this.waitingNow = false
+    if (position.time >= this.length() - 0.05) {
+      // A live match has nothing to wrap round to: wait there for more of it.
+      if (position.mode === 'match' && reel.live) return this.waitAtEnd(token)
+      position.time = 0
+    }
     const section = this.marked
     // At the end of a marked section, Play runs the section again.
     if (position.mode === 'match' && section && Math.abs(position.time - section.end) < 0.05)
@@ -140,7 +151,9 @@ export class ReelPlayer {
 
     // The whole match. Sound is mixed in short stretches, each fetched while
     // the one before plays.
-    const end = reel.matchLength
+    // Read on every frame: a live match keeps getting longer.
+    const matchEnd = (): number => reel.matchLength
+    const end = matchEnd()
     const firstSound = await reel.audioRange(from, Math.min(end, from + MATCH_AUDIO_CHUNK))
     if (token !== this.run) return
     const startedAt = context.currentTime + 0.05
@@ -150,6 +163,8 @@ export class ReelPlayer {
     const tick = async () => {
       if (token !== this.run) return
       const time = from + Math.max(0, context.currentTime - startedAt)
+      const end = matchEnd()
+      if (time >= end && pauseAt > end && reel.live) return this.waitAtEnd(token)
       if (time >= Math.min(end, pauseAt)) {
         position.time = Math.min(end, pauseAt)
         this.pause()
@@ -171,6 +186,23 @@ export class ReelPlayer {
       requestAnimationFrame(() => void tick())
     }
     void tick()
+  }
+
+  /** Stops the clock at the end of what has arrived, still counted as playing. */
+  private async waitAtEnd(token: number): Promise<void> {
+    if (token !== this.run) return
+    this.run++
+    this.stopAudio()
+    this.position.time = this.reel.matchLength
+    this.waitingNow = true
+    await this.reel.drawDemoTime(this.position.time)
+    this.emit()
+  }
+
+  /** Call after a live reel was refreshed: playback that was waiting for more goes on. */
+  grew(): void {
+    if (this.waitingNow) void this.play()
+    else this.emit()
   }
 
   toggle(): void {

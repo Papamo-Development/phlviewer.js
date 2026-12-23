@@ -1,5 +1,5 @@
 import { Reader } from '../Reader.ts'
-import { Replay } from '../Replay/Replay.ts'
+import { Replay, ReplayStream } from '../Replay/Replay.ts'
 import { ReplayFrameCursor } from '../Replay/ReplayFrameCursor.ts'
 import { ReplayEntitySampler } from '../Replay/ReplayEntitySampler.ts'
 import type { ReplayState, WorldEffect } from '../Replay/ReplayState.ts'
@@ -125,11 +125,20 @@ export const eyeHeight = (entity: any): number =>
  * anywhere without decoding the whole match again.
  */
 export class ReplaySession {
-  readonly mapName: string
+  /** The first map's name; empty until a live demo's loading part has arrived. */
+  get mapName(): string {
+    return this.parsed.maps[0]?.name ?? ''
+  }
   /** The demo's network protocol: 45 for CS 1.3, 47 and 48 for CS 1.6; 0 when unknown. */
   netProtocol = 0
-  readonly length: number
-  readonly matchEvents: ExtractedMatchEvents
+  /** Seconds that can be played; grows while a live demo is still arriving. */
+  get length(): number {
+    return this.parsed.length
+  }
+  get matchEvents(): ExtractedMatchEvents {
+    return this.parsed.matchEvents
+  }
+  private stream: ReplayStream | null = null
   private readonly parsed: ParsedReplay
   private state: ReplayState | null = null
   private sampler: ReplayEntitySampler | null = null
@@ -145,9 +154,6 @@ export class ReplaySession {
 
   private constructor(parsed: ParsedReplay) {
     this.parsed = parsed
-    this.length = parsed.length
-    this.matchEvents = parsed.matchEvents
-    this.mapName = parsed.maps[0]?.name ?? ''
     this.customMessages = Object.assign([], parsed.customMessages)
   }
 
@@ -155,6 +161,42 @@ export class ReplaySession {
     const session = new ReplaySession(Replay.parseIntoChunks(buffer) as ParsedReplay)
     if (buffer.byteLength >= 16) session.netProtocol = new DataView(buffer).getUint32(12, true)
     return session
+  }
+
+  /**
+   * A session on a demo that is still being recorded. It is empty until
+   * `append` has delivered the loading part (`mapName` is then set), and
+   * `length` grows as later bytes arrive.
+   */
+  static live(): ReplaySession {
+    const stream = new ReplayStream()
+    const session = new ReplaySession(stream.parsed as ParsedReplay)
+    session.stream = stream
+    return session
+  }
+
+  /**
+   * Adds the next bytes of a live demo, in any split. Returns true when more
+   * of the match became playable.
+   */
+  append(bytes: Uint8Array): boolean {
+    const stream = this.stream
+    if (!stream) throw new Error('This replay is not live')
+    const grew = stream.append(bytes)
+    if (this.netProtocol === 0 && stream.parsed.header) this.netProtocol = stream.parsed.header.netProtocol ?? 0
+    // Seeking decodes with this copy, so it needs the message definitions that arrived since.
+    Object.assign(this.customMessages, stream.parsed.customMessages)
+    return grew
+  }
+
+  /** How many bytes of a live demo have arrived; the next request starts here. */
+  get byteLength(): number {
+    return this.stream?.byteLength ?? 0
+  }
+
+  /** False while a live demo is still being recorded. */
+  get complete(): boolean {
+    return this.stream ? this.stream.finished : true
   }
 
   /** Every model the demo's current map precached, as the server named them. */

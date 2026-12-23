@@ -1,3 +1,4 @@
+import { ReplaySession } from './replay-session.ts';
 import { type ReelRosterPlayer } from './replay-events.ts';
 import { type HighlightClip } from './highlight-picker.ts';
 import { type GameFileSource } from './assets.ts';
@@ -28,7 +29,14 @@ export type HighlightReelOptions = {
      * server clock it records. Used when `hudOverrides` is not given.
      */
     serverHud?: ServerHudRow[];
-    demo: ArrayBuffer;
+    /** The finished demo file. Leave out when `live` is given. */
+    demo?: ArrayBuffer;
+    /**
+     * A session on a demo still being recorded (`ReplaySession.live()`), already
+     * fed past its loading part and far enough that the roster has players.
+     * Keep appending to it and call `refresh()` after each append that grew.
+     */
+    live?: ReplaySession;
     files: GameFileSource;
     /** Output size in pixels. Use 1920x1080 for landscape or 1080x1920 for phone video. */
     width: number;
@@ -82,10 +90,10 @@ export declare class HighlightReel {
     /** The HUD sprites: kill feed icons, HUD digits and icons, damage arcs. */
     readonly killIcons: KillIcons;
     private readonly assets;
-    private readonly roundStarts;
-    private readonly roundLabels;
+    private roundStarts;
+    private roundLabels;
     private readonly text;
-    private readonly highlightInput;
+    private highlightInput;
     private hudOverrides;
     /** What `follow` needs to rebuild the clips and HUD numbers for another player. */
     private refollow;
@@ -153,6 +161,14 @@ export declare class HighlightReel {
      * the old player must be made again, since the clips changed.
      */
     follow(player: string): void;
+    /** True while the demo is still being recorded and more of it can arrive. */
+    get live(): boolean;
+    /**
+     * Takes in what a live demo's session has received since the reel was made
+     * or last refreshed: new rounds, players and events, and the money and
+     * armor rows when given. A timeline made earlier must be made again.
+     */
+    refresh(serverHud?: ServerHudRow[] | null): void;
     /**
      * The player whose row on the observer's HUD is at a canvas pixel of the
      * frame last drawn, as a reference for `follow`; null elsewhere.
