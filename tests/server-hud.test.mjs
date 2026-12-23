@@ -17,8 +17,8 @@ test('server times map onto the demo even as the clocks drift', () => {
 test('the log skips lines that do not parse', () => {
   const rows = parseServerHudLog('62\t3\t800\t0\t0\nnot a row\n64\t3\t150\t100\t1\r\n65\t40\t1\t1\t0\n')
   assert.deepEqual(rows, [
-    { time: 62, slot: 3, money: 800, armor: 0, helmet: false },
-    { time: 64, slot: 3, money: 150, armor: 100, helmet: true }
+    { time: 62, slot: 3, money: 800, armor: 0, helmet: false, assists: null },
+    { time: 64, slot: 3, money: 150, armor: 100, helmet: true, assists: null }
   ])
 })
 
