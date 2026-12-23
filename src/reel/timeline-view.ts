@@ -134,7 +134,8 @@ export class TimelineView {
 
   /**
    * A click marks the highlight under it, or else the whole round, and jumps
-   * to its start. Between rounds it only jumps.
+   * to its start. A click inside what is already marked jumps to that exact
+   * time and keeps the mark. Between rounds it only jumps.
    */
   private select(time: number, extend = false, x = 0): void {
     // Highlights are a few pixels wide on a full match, so allow some slack.
@@ -143,6 +144,10 @@ export class TimelineView {
       this.data.highlights.find((clip) => time >= clip.start - slack && time <= clip.end + slack) ??
       this.data.rounds.find((round) => time >= round.start && time <= round.end)
     if (!target) return this.onSeek(time)
+    // The second click in a marked round or highlight picks a moment in it.
+    const marked = this.section
+    if (!extend && marked && ((time >= marked.start && time <= marked.end) || Math.abs(marked.start - target.start) < 0.05))
+      return this.onSeek(time)
     if (extend && this.section) {
       // Shift+click adds the round just before or just after the section,
       // as long as the section stays within MAX_SECTION.

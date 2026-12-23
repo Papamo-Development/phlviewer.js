@@ -43,7 +43,8 @@ export declare class TimelineView {
     icons?: KillIcons, text?: ReelText);
     /**
      * A click marks the highlight under it, or else the whole round, and jumps
-     * to its start. Between rounds it only jumps.
+     * to its start. A click inside what is already marked jumps to that exact
+     * time and keeps the mark. Between rounds it only jumps.
      */
     private select;
     private flashTimer;
