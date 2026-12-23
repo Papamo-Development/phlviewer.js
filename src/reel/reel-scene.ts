@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import type { Bsp } from '../Bsp.ts'
 import type { StudioModel } from '../Parsers/StudioModel.ts'
-import { buildWorld } from './world.ts'
+import { buildWorld, WORLD_BRIGHTNESS } from './world.ts'
+import { buildLightPoint, type LightPoint } from './light-point.ts'
 import { MuzzleFlashes, sequenceMuzzleFlash } from './muzzle-flash.ts'
 import { WorldEffects } from './world-effects.ts'
 import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
@@ -29,6 +30,12 @@ export const VERTICAL_FOV = (2 * Math.atan(Math.tan(Math.PI / 4) * 0.75) * 180) 
 
 /** Brightness of models, which carry no lightmap of their own. */
 const MODEL_LIGHT = 0.85
+/**
+ * The darkest and brightest a view model gets from the light under the eye.
+ * GoldSrc keeps some light on a model in full shadow, so it never goes black.
+ */
+const VIEW_LIGHT_MIN = 0.3
+const VIEW_LIGHT_MAX = 1
 
 // entity_state_t.effects bit for entities the client must not draw.
 const EF_NODRAW = 128
@@ -108,6 +115,7 @@ export class ReelScene {
   private readonly raycaster = new THREE.Raycaster()
   private readonly pending = new Set<string>()
   private viewModel: ViewModelState | null = null
+  private lightPoint: LightPoint | null = null
   private readonly xray = new AllyXray()
   private mode: CameraMode = 'first'
   private readonly free = { position: new THREE.Vector3(), yaw: 0, pitch: 0 }
@@ -195,6 +203,7 @@ export class ReelScene {
   /** Builds the map; returns texture names no WAD provided. */
   setMap(bsp: Bsp, wads: ArrayBuffer[]): string[] {
     const { group, missingTextures } = buildWorld(bsp, wads)
+    this.lightPoint = buildLightPoint(bsp)
     this.world.add(group)
     this.mapGroup = group
     return missingTextures
@@ -442,6 +451,14 @@ export class ReelScene {
     }
     const view = this.viewModel
     if (!view) return
+    // Lit by the floor under the eye, like the world around it: dark in shadow.
+    const eye = this.camera.position
+    const under = this.lightPoint?.(eye.x, eye.y, eye.z) ?? null
+    view.studio.setLight(
+      under === null
+        ? MODEL_LIGHT
+        : Math.min(VIEW_LIGHT_MAX, Math.max(VIEW_LIGHT_MIN, under * WORLD_BRIGHTNESS))
+    )
     const model = view.model
     // Time went backwards (a seek, or a clip replayed from its start): the
     // running animation started in the future, and a negative frame would

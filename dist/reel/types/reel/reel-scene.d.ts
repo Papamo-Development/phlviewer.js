@@ -35,6 +35,7 @@ export declare class ReelScene {
     private readonly raycaster;
     private readonly pending;
     private viewModel;
+    private lightPoint;
     private readonly xray;
     private mode;
     private readonly free;
