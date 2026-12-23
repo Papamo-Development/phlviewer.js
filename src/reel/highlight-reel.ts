@@ -795,10 +795,26 @@ export class HighlightReel {
       ? { start: Math.max(0, section.start), end: Math.min(this.session.length, section.end) }
       : null
     if (range && range.end - range.start < 0.1) throw new Error('The marked section is too short to export.')
-    const duration = range ? range.end - range.start : this.duration
+    // A section closes with the same end card as the highlights, over its last frame.
+    const sectionCard = range ? this.endCardAsked : null
+    const sectionLength = range ? range.end - range.start : 0
+    const cardLength = sectionCard ? Math.max(2.5, sectionCard.seconds ?? END_CARD_SECONDS) : 0
+    const duration = range ? sectionLength + cardLength : this.duration
     if (duration <= 0) throw new Error('There are no highlights to export.')
-    const drawFrame = (time: number) => (range ? this.drawDemoTime(range.start + time) : this.drawAt(time))
     const { width, height } = this.canvas
+    let sectionEnd: HTMLCanvasElement | null = null
+    const drawFrame = async (time: number): Promise<void> => {
+      if (!range) return this.drawAt(time)
+      if (!sectionCard || time < sectionLength) return this.drawDemoTime(range.start + time)
+      if (!sectionEnd) {
+        await this.drawDemoTime(range.end)
+        sectionEnd = document.createElement('canvas')
+        sectionEnd.width = width
+        sectionEnd.height = height
+        sectionEnd.getContext('2d')!.drawImage(this.canvas, 0, 0)
+      }
+      drawEndCard(this.context, width, height, sectionCard, time - sectionLength, sectionEnd)
+    }
     if (!(await canEncodeVideo('avc', { width, height }))) {
       throw new Error('This browser cannot encode H.264 video with WebCodecs.')
     }

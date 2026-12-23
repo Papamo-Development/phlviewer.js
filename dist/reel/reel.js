@@ -25628,43 +25628,47 @@ var BS = class e {
 			end: Math.min(this.session.length, r.end)
 		} : null;
 		if (i && i.end - i.start < .1) throw Error("The marked section is too short to export.");
-		let a = i ? i.end - i.start : this.duration;
-		if (a <= 0) throw Error("There are no highlights to export.");
-		let o = (e) => i ? this.drawDemoTime(i.start + e) : this.drawAt(e), { width: s, height: c } = this.canvas;
+		let a = i ? this.endCardAsked : null, o = i ? i.end - i.start : 0, s = a ? Math.max(2.5, a.seconds ?? 4.5) : 0, c = i ? o + s : this.duration;
+		if (c <= 0) throw Error("There are no highlights to export.");
+		let { width: l, height: u } = this.canvas, d = null, f = async (e) => {
+			if (!i) return this.drawAt(e);
+			if (!a || e < o) return this.drawDemoTime(i.start + e);
+			d || (await this.drawDemoTime(i.end), d = document.createElement("canvas"), d.width = l, d.height = u, d.getContext("2d").drawImage(this.canvas, 0, 0)), ou(this.context, l, u, a, e - o, d);
+		};
 		if (!await ln("avc", {
-			width: s,
-			height: c
+			width: l,
+			height: u
 		})) throw Error("This browser cannot encode H.264 video with WebCodecs.");
-		let l = new Yo({
+		let p = new Yo({
 			format: new zo({ fastStart: "in-memory" }),
 			target: new Oo()
-		}), u = Math.round(this.canvas.width * this.canvas.height * e * .12), d = await zS(s, c, e, u), f = new zr(this.canvas, {
+		}), m = Math.round(this.canvas.width * this.canvas.height * e * .12), h = await zS(l, u, e, m), g = new zr(this.canvas, {
 			codec: "avc",
-			bitrate: u,
+			bitrate: m,
 			keyFrameInterval: 2,
-			hardwareAcceleration: d
+			hardwareAcceleration: h
 		});
-		l.addVideoTrack(f, { frameRate: e });
-		let p = i ? await this.audioRange(i.start, i.end) : await this.audio(), m = p && await un("aac", {
+		p.addVideoTrack(g, { frameRate: e });
+		let _ = i ? await this.audioRange(i.start, i.end) : await this.audio(), v = _ && await un("aac", {
 			numberOfChannels: 2,
-			sampleRate: p.sampleRate
+			sampleRate: _.sampleRate
 		}) ? "aac" : null;
-		p && !m && console.warn("[reel] this browser cannot encode AAC; exporting without sound");
-		let h = m ? new Jr({
-			codec: m,
+		_ && !v && console.warn("[reel] this browser cannot encode AAC; exporting without sound");
+		let y = v ? new Jr({
+			codec: v,
 			bitrate: 16e4
 		}) : null;
-		h && l.addAudioTrack(h), await l.start(), h && p && (await h.add(p), h.close());
-		let g = Math.ceil(a * e);
+		y && p.addAudioTrack(y), await p.start(), y && _ && (await y.add(_), y.close());
+		let b = Math.ceil(c * e);
 		this.currentClip = -1;
-		for (let r = 0; r < g; r++) {
-			if (n?.aborted) throw await l.cancel(), new DOMException("Export cancelled", "AbortError");
-			await o(r / e), await f.add(r / e, 1 / e), t?.((r + 1) / g);
+		for (let r = 0; r < b; r++) {
+			if (n?.aborted) throw await p.cancel(), new DOMException("Export cancelled", "AbortError");
+			await f(r / e), await g.add(r / e, 1 / e), t?.((r + 1) / b);
 		}
-		await l.finalize();
-		let _ = l.target.buffer;
-		if (!_) throw Error("The video encoder produced no data.");
-		return new Blob([_], { type: "video/mp4" });
+		await p.finalize();
+		let x = p.target.buffer;
+		if (!x) throw Error("The video encoder produced no data.");
+		return new Blob([x], { type: "video/mp4" });
 	}
 	dispose() {
 		this.scene.dispose();
