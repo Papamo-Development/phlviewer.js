@@ -25872,6 +25872,13 @@ var zS = class e {
 			}] : [];
 		});
 	}
+	setData(e) {
+		let t = this.span() >= this.data.length - .01;
+		this.data = e, t && (this.view = {
+			start: 0,
+			end: e.length
+		}), this.draw();
+	}
 	clearSection() {
 		this.section && (this.section = null, this.draw(), this.onSection(null));
 	}

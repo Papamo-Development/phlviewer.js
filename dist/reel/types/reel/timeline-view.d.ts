@@ -13,7 +13,7 @@ export type TimelineSection = {
  * clips outlined. Clicking calls `onSeek` with a demo time.
  */
 export declare class TimelineView {
-    private readonly data;
+    private data;
     private readonly onSeek;
     private readonly onSection;
     /** Kill feed sprites from `loadKillIcons`; without them kills and deaths are ticks. */
@@ -52,6 +52,12 @@ export declare class TimelineView {
     private flash;
     /** The kill feed weapon icon for a kill or death; deaths are red. Headshots show only in the tooltip. */
     private markerIcons;
+    /**
+     * Replaces what the track shows, for a match that is still going: more
+     * rounds and markers, and a longer span. The marked section and the zoom
+     * stay; a track that showed the whole match keeps showing all of it.
+     */
+    setData(data: TimelineData): void;
     /** Removes the marked section. */
     clearSection(): void;
     /** Moves the playhead to a demo time; null hides it. */

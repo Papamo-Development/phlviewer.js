@@ -74,7 +74,7 @@ export class TimelineView {
    * dragging across the track (at most MAX_SECTION seconds), or null once cleared.
    */
   constructor(
-    private readonly data: TimelineData,
+    private data: TimelineData,
     private readonly onSeek: (demoTime: number) => void,
     private readonly onSection: (section: TimelineSection | null) => void = () => {},
     /** Kill feed sprites from `loadKillIcons`; without them kills and deaths are ticks. */
@@ -196,6 +196,18 @@ export class TimelineView {
       if (!icon) return []
       return [{ image: marker.kind === 'death' ? tinted(icon, DEATH_TINT) : icon.image, width: icon.width, height: icon.height }]
     })
+  }
+
+  /**
+   * Replaces what the track shows, for a match that is still going: more
+   * rounds and markers, and a longer span. The marked section and the zoom
+   * stay; a track that showed the whole match keeps showing all of it.
+   */
+  setData(data: TimelineData): void {
+    const whole = this.span() >= this.data.length - 0.01
+    this.data = data
+    if (whole) this.view = { start: 0, end: data.length }
+    this.draw()
   }
 
   /** Removes the marked section. */
