@@ -10,6 +10,13 @@ import { type ReplayFrameSample } from './replay-session.ts';
  * keeps a 9:16 phone video from zooming in.
  */
 export declare const VERTICAL_FOV: number;
+/** At this field of view or less the player looks through a sniper scope and the game hides the gun. */
+export declare const SCOPE_FOV = 40;
+/** The field of view a first-person picture of `player` is drawn with: narrower while they zoom. */
+export declare const viewFov: (player: {
+    alive: boolean;
+    fov: number;
+} | undefined) => number;
 export type CameraMode = 'first' | 'third' | 'free';
 /**
  * Draws a replay sample from a followed player's eyes: the lightmapped world,

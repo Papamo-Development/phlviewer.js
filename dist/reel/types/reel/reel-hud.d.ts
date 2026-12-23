@@ -14,6 +14,13 @@ export type HudClipInfo = {
 };
 /** Title for a clip, such as "1v3 CLUTCH · 3K". */
 export declare const clipTitle: (clip: HighlightClip) => string;
+export declare const hasCrosshair: (weapon: string | null) => boolean;
+/**
+ * The sniper scope: black around a round lens as tall as the picture, with a
+ * thin line across and down the middle. Draw it under the HUD numbers, as
+ * the game does.
+ */
+export declare const drawScope: (context: HudContext, width: number, height: number) => void;
 /**
  * Draws the reel overlay. Everything is painted into the output canvas so the
  * exported video carries it; nothing is HTML on top. Sizes scale with the
