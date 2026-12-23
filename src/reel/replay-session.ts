@@ -35,6 +35,12 @@ export type ReplayPlayerFrame = {
   /** Third-person weapon model path, such as `models/p_ak47.mdl`. */
   weaponModel: string | null
   alive: boolean
+  /**
+   * The player's field of view in degrees: 90, or less while they look
+   * through a scope (40 and 10 for the AWP). Worked out from the zoom sound
+   * and the shots, since a recording does not carry it.
+   */
+  fov: number
 }
 
 /** A weapon event: the client plays the shot sound and effects from it. */
@@ -381,7 +387,8 @@ export class ReplaySession {
         entity,
         weaponModel,
         // Dead players are non-solid in HLTV snapshots.
-        alive: entity.solid !== 0
+        alive: entity.solid !== 0,
+        fov: entity.solid !== 0 && state.playerFovs[index] > 0 ? state.playerFovs[index] : 90
       })
     }
 

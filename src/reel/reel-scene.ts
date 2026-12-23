@@ -28,6 +28,17 @@ import {
  */
 export const VERTICAL_FOV = (2 * Math.atan(Math.tan(Math.PI / 4) * 0.75) * 180) / Math.PI
 
+/** The vertical angle for one of the game's fields of view, which are measured across a 4:3 picture. */
+const verticalFov = (fov: number): number =>
+  fov === 90 ? VERTICAL_FOV : (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * 0.75) * 180) / Math.PI
+
+/** At this field of view or less the player looks through a sniper scope and the game hides the gun. */
+export const SCOPE_FOV = 40
+
+/** The field of view a first-person picture of `player` is drawn with: narrower while they zoom. */
+export const viewFov = (player: { alive: boolean; fov: number } | undefined): number =>
+  player?.alive && player.fov > 0 && player.fov < 90 ? player.fov : 90
+
 /** Brightness of models, which carry no lightmap of their own. */
 const MODEL_LIGHT = 0.85
 /**
@@ -621,6 +632,15 @@ export class ReelScene {
     this.worldEffects().update(sample.time)
     this.updateViewModel(player, sample.time, shot, startedReload)
 
+    // A scope or a rifle's zoom narrows the view through the player's eyes only.
+    const fov = this.cameraMode === 'first' ? viewFov(player) : 90
+    const vertical = verticalFov(fov)
+    if (this.camera.fov !== vertical) {
+      this.camera.fov = this.skyCamera.fov = vertical
+      this.camera.updateProjectionMatrix()
+      this.skyCamera.updateProjectionMatrix()
+    }
+
     this.renderer.clear()
     if (this.skyScene.children.length) {
       // The sky is infinitely far away: same rotation as the view, no position.
@@ -637,7 +657,7 @@ export class ReelScene {
     }
     this.renderer.clearDepth()
     // The gun in hand belongs to the player's own eyes only.
-    if (this.cameraMode === 'first') this.renderer.render(this.viewScene, this.viewCamera)
+    if (this.cameraMode === 'first' && fov > SCOPE_FOV) this.renderer.render(this.viewScene, this.viewCamera)
   }
 
   /** Where the camera sits: the player's eyes, behind the player, or flying free. */

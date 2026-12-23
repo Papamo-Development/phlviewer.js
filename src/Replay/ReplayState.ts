@@ -73,10 +73,15 @@ type ZoomResume = {
   weapon: string
 }
 
-const weaponNameFromModel = (modelName = '') => modelName
-  .replace(/\\/g, '/')
-  .match(/models\/(?:p|v)_([^/]+)\.mdl$/i)?.[1]
-  ?.toLowerCase() ?? ''
+const weaponNameFromModel = (modelName = '') => {
+  const path = modelName.replace(/\\/g, '/')
+  return (
+    path.match(/models\/(?:p|v)_(?:shield_)?([^/]+)\.mdl$/i)?.[1] ??
+    // A skin: models/<set>/<weapon>/<hash>/p.mdl.
+    path.match(/\/([a-z0-9]+)\/[a-f0-9]{8,}\/[pv]\.mdl$/i)?.[1] ??
+    ''
+  ).toLowerCase()
+}
 
 const normalizeFov = (fov: unknown) => Number.isFinite(fov) && Number(fov) > 0
   ? Number(fov)

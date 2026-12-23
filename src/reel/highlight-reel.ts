@@ -24,8 +24,8 @@ import { viewPitchFromEntity } from './replay-session.ts'
 import { buildTimeline, countRounds, type TimelineData } from './timeline-data.ts'
 import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
 import type { ReplayFrameSample } from './replay-session.ts'
-import { ReelScene } from './reel-scene.ts'
-import { drawHud } from './reel-hud.ts'
+import { ReelScene, SCOPE_FOV, viewFov } from './reel-scene.ts'
+import { drawHud, drawScope, hasCrosshair } from './reel-hud.ts'
 import { drawBlindIndicator } from './blind-indicator.ts'
 import { drawAllyTags } from './ally-tags.ts'
 import { drawSpectatorHud, type SpectatorHudData, type SpectatorPlayer, type SpectatorRow } from './spectator-hud.ts'
@@ -656,6 +656,9 @@ export class HighlightReel {
     const firstPerson = this.cameraView === 'first'
     // The player's own HUD: never with the observer's, and not in a free camera.
     const ownHud = !this.spectator && this.cameraView !== 'free'
+    // Through a sniper scope the picture is the lens; those rifles have no crosshair at all.
+    const scoped = firstPerson && viewFov(me) <= SCOPE_FOV
+    if (scoped) drawScope(this.context, width, height)
     this.rows = this.spectator
       ? drawSpectatorHud(this.context, width, height, this.spectatorData(sample, demoTime, roundNumber, eyes), this.killIcons, this.scene.radar())
       : []
@@ -681,7 +684,7 @@ export class HighlightReel {
       playerName: standIn && me?.name ? me.name : this.playerName,
       index: index + 1,
       total: this.clips.length
-    }, this.watermark, this.killIcons, this.labels && !this.spectator, firstPerson)
+    }, this.watermark, this.killIcons, this.labels && !this.spectator, firstPerson && !scoped && hasCrosshair(weapon))
   }
 
   /** Everyone's state for the observer's HUD at a demo time. */

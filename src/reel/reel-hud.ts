@@ -36,6 +36,31 @@ export const clipTitle = (clip: HighlightClip): string => {
   return labels.slice(0, 2).join(' · ') || `${clip.killTimes.length} KILL${clip.killTimes.length > 1 ? 'S' : ''}`
 }
 
+/** Weapons the game gives no crosshair: the player aims them through the scope. */
+const SCOPED_WEAPONS = new Set(['awp', 'scout', 'g3sg1', 'sg550'])
+export const hasCrosshair = (weapon: string | null): boolean => !weapon || !SCOPED_WEAPONS.has(weapon)
+
+/**
+ * The sniper scope: black around a round lens as tall as the picture, with a
+ * thin line across and down the middle. Draw it under the HUD numbers, as
+ * the game does.
+ */
+export const drawScope = (context: HudContext, width: number, height: number): void => {
+  const cx = width / 2
+  const cy = height / 2
+  const radius = Math.min(width, height) / 2
+  context.save()
+  context.fillStyle = '#000'
+  context.beginPath()
+  context.rect(0, 0, width, height)
+  context.arc(cx, cy, radius, 0, Math.PI * 2, true)
+  context.fill('evenodd')
+  const line = Math.max(1, Math.round(Math.min(width, height) / 720))
+  context.fillRect(0, cy - line / 2, width, line)
+  context.fillRect(cx - line / 2, 0, line, height)
+  context.restore()
+}
+
 /**
  * Draws the reel overlay. Everything is painted into the output canvas so the
  * exported video carries it; nothing is HTML on top. Sizes scale with the
