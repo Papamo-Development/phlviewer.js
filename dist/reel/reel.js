@@ -9469,6 +9469,7 @@ var ys = {
 	players = /* @__PURE__ */ new Map();
 	slots = /* @__PURE__ */ new Map();
 	fallbackPlayer = 0;
+	returned = /* @__PURE__ */ new Map();
 	mapIndex = -1;
 	round = 0;
 	roundStarted = !1;
@@ -9574,41 +9575,53 @@ var ys = {
 		(!this.roundStarted || this.pendingRound) && this.startRound(e);
 	}
 	synchronizePlayers(e, t) {
-		t.forEach((t, n) => {
-			if (!t || n <= 0 || String(t["*hltv"] ?? "") === "1") return;
-			let r = nc(t.userId), i = ac(t), a = String(t.name ?? "").trim(), o = String(t.model ?? "").trim().toLowerCase();
-			if (!a && r === null) return;
-			let s = this.slots.get(n), c = s?.ref, l = i === null ? null : `steam:${i}`;
-			(!c || l !== null || r !== null && c !== `demo-user:${r}`) && (c = l ?? (r === null ? `anonymous:${++this.fallbackPlayer}` : `demo-user:${r}`));
-			let u = tc(o), d = `${c}\u0000${r ?? ""}\u0000${a}\u0000${o}\u0000${u ?? ""}`;
-			if (s?.signature === d) return;
-			this.slots.set(n, {
-				ref: c,
-				signature: d
+		t.forEach((n, r) => {
+			if (!n || r <= 0 || String(n["*hltv"] ?? "") === "1") return;
+			let i = nc(n.userId), a = ac(n), o = String(n.name ?? "").trim(), s = String(n.model ?? "").trim().toLowerCase();
+			if (!o && i === null) return;
+			let c = this.slots.get(r), l = c?.ref, u = a === null ? null : `steam:${a}`;
+			(!l || u !== null || i !== null && l !== `demo-user:${i}`) && (l = u ?? (i === null ? `anonymous:${++this.fallbackPlayer}` : `demo-user:${i}`)), u === null && (l = this.returningPlayer(l, r, o, t));
+			let d = tc(s), f = `${l}\u0000${i ?? ""}\u0000${o}\u0000${s}\u0000${d ?? ""}`;
+			if (c?.signature === f) return;
+			this.slots.set(r, {
+				ref: l,
+				signature: f
 			});
-			let f = this.players.get(c);
-			f || (f = {
-				ref: c,
-				steamId64: i,
+			let p = this.players.get(l);
+			p || (p = {
+				ref: l,
+				steamId64: a,
 				userIds: [],
 				slots: [],
 				names: [],
 				models: [],
 				teams: []
-			}, this.players.set(c, f)), r !== null && oc(f.userIds, r), oc(f.slots, n), oc(f.names, a), oc(f.models, o), u && oc(f.teams, u), this.events.push({
+			}, this.players.set(l, p)), i !== null && oc(p.userIds, i), oc(p.slots, r), oc(p.names, o), oc(p.models, s), d && oc(p.teams, d), this.events.push({
 				type: "player-update",
 				time: e.time,
 				tick: e.tick,
 				mapIndex: this.mapIndex,
-				player: c,
-				slot: n,
-				steamId64: i,
-				userId: r,
-				name: a,
-				model: o,
-				team: u
+				player: l,
+				slot: r,
+				steamId64: a,
+				userId: i,
+				name: o,
+				model: s,
+				team: d
 			});
 		});
+	}
+	returningPlayer(e, t, n, r) {
+		let i = this.returned.get(e);
+		if (i) return i;
+		if (!n || this.players.has(e)) return e;
+		let a = /* @__PURE__ */ new Set();
+		this.slots.forEach((e, n) => {
+			let i = r[n];
+			n !== t && i && String(i.name ?? "").trim() && a.add(e.ref);
+		});
+		for (let t of this.players.values()) if (!(t.steamId64 !== null || a.has(t.ref)) && t.names[t.names.length - 1] === n) return this.returned.set(e, t.ref), t.ref;
+		return e;
 	}
 	observeDeath(e, t, n) {
 		let r = n[0], i = n[1], a = t[i];

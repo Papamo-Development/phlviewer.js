@@ -81,6 +81,8 @@ export declare class MatchEventExtractor {
     private players;
     private slots;
     private fallbackPlayer;
+    /** A reconnect's new reference, mapped to the player it continues. */
+    private returned;
     private mapIndex;
     private round;
     private roundStarted;
@@ -98,6 +100,14 @@ export declare class MatchEventExtractor {
     private startRound;
     private ensureRound;
     private synchronizePlayers;
+    /**
+     * A player without a Steam identity (CS 1.3, bots) gets a new user id each
+     * time they connect, so someone who reconnects would count as a new player.
+     * A new reference whose name belongs to a player who holds no slot any more
+     * is that player coming back. Two people playing at once under one name stay
+     * apart, because the first still holds a slot.
+     */
+    private returningPlayer;
     private observeDeath;
 }
 export {};

@@ -163,6 +163,8 @@ export class MatchEventExtractor {
   private players = new Map<string, MatchPlayer>()
   private slots = new Map<number, { ref: string; signature: string }>()
   private fallbackPlayer = 0
+  /** A reconnect's new reference, mapped to the player it continues. */
+  private returned = new Map<string, string>()
   private mapIndex = -1
   private round = 0
   private roundStarted = false
@@ -336,6 +338,7 @@ export class MatchEventExtractor {
       if (!ref || persistentRef !== null || (userId !== null && ref !== `demo-user:${userId}`)) {
         ref = persistentRef ?? (userId === null ? `anonymous:${++this.fallbackPlayer}` : `demo-user:${userId}`)
       }
+      if (persistentRef === null) ref = this.returningPlayer(ref, slot, name, replayPlayers)
       const team = teamForModel(model)
       const signature = `${ref}\u0000${userId ?? ''}\u0000${name}\u0000${model}\u0000${team ?? ''}`
       if (previous?.signature === signature) return
@@ -366,6 +369,33 @@ export class MatchEventExtractor {
         team
       })
     })
+  }
+
+  /**
+   * A player without a Steam identity (CS 1.3, bots) gets a new user id each
+   * time they connect, so someone who reconnects would count as a new player.
+   * A new reference whose name belongs to a player who holds no slot any more
+   * is that player coming back. Two people playing at once under one name stay
+   * apart, because the first still holds a slot.
+   */
+  private returningPlayer(ref: string, slot: number, name: string, replayPlayers: any[]): string {
+    const known = this.returned.get(ref)
+    if (known) return known
+    if (!name || this.players.has(ref)) return ref
+    const held = new Set<string>()
+    // A slot is kept in `slots` after its player leaves; only one the demo
+    // still lists a player in counts as held.
+    this.slots.forEach((entry, index) => {
+      const occupant = replayPlayers[index]
+      if (index !== slot && occupant && String(occupant.name ?? '').trim()) held.add(entry.ref)
+    })
+    for (const player of this.players.values()) {
+      if (player.steamId64 !== null || held.has(player.ref)) continue
+      if (player.names[player.names.length - 1] !== name) continue
+      this.returned.set(ref, player.ref)
+      return player.ref
+    }
+    return ref
   }
 
   private observeDeath(frame: any, replayPlayers: any[], payload: Uint8Array) {
