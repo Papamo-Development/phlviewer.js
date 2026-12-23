@@ -25185,7 +25185,7 @@ var Qy = class e {
 	e.textBaseline = "middle", e.fillStyle = "#ffffff", e.font = `700 ${16 * a}px ${AS}`, e.textAlign = o ? "left" : "right", e.fillText(String(Math.round(d)), o ? n + p : n + i - p, r + 10 * a), e.font = `700 ${13 * a}px ${AS}`, e.textAlign = "center";
 	let h = o ? n + m + (i - m) / 2 : n + (i - m) / 2;
 	e.fillText(MS(e, t.name.toUpperCase(), i - m - p * 2), h, r + 9 * a), e.font = `600 ${10 * a}px ${AS}`, e.fillStyle = "rgba(255, 255, 255, 0.72)";
-	let g = t.assists === null ? `K ${t.kills}   D ${t.deaths}` : `K ${t.kills}   D ${t.deaths}   A ${t.assists}`;
+	let g = `${t.kills}/${t.deaths}/${t.assists ?? "-"}`;
 	e.fillText(g, h, r + 21 * a);
 	let _ = t.alive && t.icon ? s.get(t.icon) : void 0;
 	if (_) {
