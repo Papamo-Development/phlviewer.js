@@ -133,6 +133,16 @@ export const sequenceMuzzleFlash = (
 
 type HudEntry = { name: string; sheet: string; x: number; y: number; width: number; height: number }
 
+/** How much of a temporary entity's light is lost each second once its life is over (the engine's `fadeSpeed`). */
+const GLOW_FADE_SPEED = 0.5
+
+/** Seconds a TE_GLOWSPRITE stays visible: its life, then the engine's fade out. */
+export const glowLifetime = (life: number): number => life + 1 / GLOW_FADE_SPEED
+
+/** Strength of a TE_GLOWSPRITE at `age` seconds, from 0 to 1. */
+export const glowStrength = (age: number, life: number): number =>
+  age <= life ? 1 : Math.max(0, 1 - (age - life) * GLOW_FADE_SPEED)
+
 /**
  * Reads `sprites/hud.txt`: a count, then lines of
  * `name resolution sheet x y width height`. Keeps the 640 entries.

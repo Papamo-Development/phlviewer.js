@@ -41,6 +41,13 @@ export class ReelAssets {
     this.source = source
   }
 
+  /** Forgets files under `folder` that could not be read, so the next request asks for them again. */
+  async retryMissing(folder: string): Promise<void> {
+    for (const [key, pending] of [...this.files]) {
+      if (key.startsWith(folder) && !(await pending.catch(() => null))) this.files.delete(key)
+    }
+  }
+
   file(path: string): Promise<ArrayBuffer | null> {
     const key = path.replace(/\\/g, '/').toLowerCase()
     let pending = this.files.get(key)

@@ -186,6 +186,9 @@ export const mixAudioCues = async (
   }
   const buffers = await Promise.all(cues.map((cue) => (cue.stopOnly ? null : buffer(cue.name))))
 
+  // Not one file could be read: that is a failure, not a quiet stretch.
+  if (cues.some((cue) => !cue.stopOnly) && !buffers.some(Boolean)) throw new Error('No sound file could be loaded.')
+
   const playing = new Map<string, AudioBufferSourceNode>()
   const ordered = cues.map((cue, index) => ({ cue, data: buffers[index] })).sort((a, b) => a.cue.reelTime - b.cue.reelTime)
   for (const { cue, data } of ordered) {

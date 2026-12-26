@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { Sprite } from '../Parsers/Sprite.ts'
 import type { WorldEffect } from '../Replay/ReplayState.ts'
+import { glowLifetime, glowStrength } from './effect-rules.ts'
 import { type Blinding, type FlashView, blindingFor, blindnessAt, whiteoutAt } from './flash-blinding.ts'
 
 // CS 1.6's smoke grenade cloud: the client spreads puffs of this sprite over
@@ -93,7 +94,7 @@ export class WorldEffects {
   prepare(effects: WorldEffect[]): Promise<unknown> {
     const paths = new Set<string>()
     for (const effect of effects) {
-      if (effect.kind === 'sprite' || effect.kind === 'field') paths.add(effect.sprite)
+      if (effect.kind === 'sprite' || effect.kind === 'field' || effect.kind === 'glow') paths.add(effect.sprite)
       else if (effect.kind === 'blood') {
         paths.add(effect.spray)
         if (effect.drop) paths.add(effect.drop)
@@ -117,12 +118,14 @@ export class WorldEffects {
     for (const effect of effects) {
       // A seek hands over the last seconds of effects; most fields are long gone.
       if (effect.kind === 'field' && now - effect.time > effect.life) continue
+      if (effect.kind === 'glow' && now - effect.time > glowLifetime(effect.life)) continue
       if (effect.kind === 'blood' && now - effect.time > BLOOD_DROP_LIFE) continue
       // After a seek forward the session hands recent effects over again.
       const key = effectKey(effect)
       if (this.active.some((entry) => entry.key === key) || this.blindings.some((entry) => entry.key === key)) continue
       if (effect.kind === 'sprite') this.addSprite(parent, effect)
       else if (effect.kind === 'blood') this.addBlood(parent, effect)
+      else if (effect.kind === 'glow') this.addGlow(parent, effect)
       else if (effect.kind === 'field') this.addField(parent, effect)
       else if (effect.kind === 'smoke-grenade') this.addSmoke(parent, effect)
       else this.addFlash(parent, effect, sees)
@@ -287,6 +290,42 @@ export class WorldEffects {
         sprite.material.map = frames.textures[frame]
         sprite.position.z = z + rise * age
         if (!effect.additive) sprite.material.opacity = Math.min(1, 2 * (1 - age / lifetime))
+      }
+    })
+  }
+
+  /**
+   * TE_GLOWSPRITE: the red flash of a planted bomb. The engine draws a glow
+   * whole whenever its centre is in view, so the ground right under the bomb
+   * must not cut it: its depth is taken a little nearer to the camera.
+   */
+  private addGlow(parent: THREE.Object3D, effect: Extract<WorldEffect, { kind: 'glow' }>): void {
+    const frames = this.loaded.get(effect.sprite)
+    if (!frames?.textures.length) return
+    const glow = this.billboard(frames.textures[0], true)
+    const size = frames.size * effect.scale
+    glow.scale.set(size, size, 1)
+    const [x, y, z] = effect.position
+    glow.position.set(x, y, z)
+    glow.material.onBeforeCompile = (shader) => {
+      shader.uniforms.nearer = { value: size }
+      shader.vertexShader = shader.vertexShader
+        .replace('void main() {', 'uniform float nearer;\nvoid main() {')
+        .replace(
+          'gl_Position = projectionMatrix * mvPosition;',
+          `gl_Position = projectionMatrix * mvPosition;
+          vec4 front = projectionMatrix * (mvPosition + vec4(0.0, 0.0, min(nearer, -mvPosition.z * 0.5), 0.0));
+          gl_Position.z = front.z / front.w * gl_Position.w;`
+        )
+    }
+    parent.add(glow)
+    this.active.push({
+      key: effectKey(effect),
+      effect,
+      objects: [glow],
+      lifetime: glowLifetime(effect.life),
+      update: (age) => {
+        glow.material.opacity = effect.brightness * glowStrength(age, effect.life)
       }
     })
   }

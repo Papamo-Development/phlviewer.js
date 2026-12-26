@@ -162,6 +162,11 @@ export type WorldEffect =
    * sprites fall from it. `color` is an index into the game palette.
    */
   | { kind: 'blood'; time: number; position: number[]; spray: string; drop: string; color: number; amount: number }
+  /**
+   * TE_GLOWSPRITE: a light that shows for `life` seconds and then fades, such
+   * as the red flash of a planted bomb. `brightness` runs from 0 to 1.
+   */
+  | { kind: 'glow'; time: number; position: number[]; sprite: string; scale: number; life: number; brightness: number }
   | { kind: 'field'; time: number; position: number[]; sprite: string; radius: number; count: number; flags: number; life: number }
 
 export class ReplayState {
@@ -501,6 +506,18 @@ export class ReplayState {
               drop: named(message.data.dropModelIndex),
               color: Number(message.data.color) || 0,
               amount: Number(message.data.amount) || 1
+            })
+          }
+          if (message.type === SVC.TEMPENTITY && message.data.type === 23 && message.data.position) {
+            const sprite = String(modelResources.find((model: any) => model.index === message.data.modelIndex)?.name ?? '')
+            if (sprite) this.effects.push({
+              kind: 'glow',
+              time: frame.time,
+              position: [...message.data.position],
+              sprite: sprite.replace(/\\/g, '/').toLowerCase(),
+              scale: Number(message.data.scale) || 1,
+              life: Number(message.data.life) || 0,
+              brightness: Math.min(1, (Number(message.data.brightness) || 0) / 255)
             })
           }
           if (message.type === SVC.TEMPENTITY && message.data.type === 123 && message.data.position) {

@@ -42,6 +42,8 @@ export type HudOverrides = Partial<{
   reserve: number
 }>
 
+export type ExportedSound = 'aac' | 'opus' | 'silent' | 'failed'
+
 export type HighlightReelOptions = {
   /**
    * Values the HLTV demo does not carry (money, armor, exact ammo) for the
@@ -93,6 +95,8 @@ export type ReelClip = HighlightClip & {
 }
 
 /** Seconds of demo replayed before a clip so animation and gait state settle. */
+/** Bits per second of an exported video's sound. */
+const AUDIO_BITRATE = 160_000
 const WARM_UP = 1
 /** Sampling step when replaying a round's shots and reloads for the ammo count. */
 const AMMO_STEP = 0.05
@@ -336,10 +340,7 @@ export class HighlightReel {
     // Collecting moved the session; put it back where drawing left it.
     this.session.seek(resume)
     if (!cues.length) return null
-    return mixAudioCues(cues, [span], end - start, (path) => this.assets.file(path)).catch((error) => {
-      console.warn('[reel] audio failed', error)
-      return null
-    })
+    return mixAudioCues(cues, [span], end - start, (path) => this.assets.file(path)).catch((error) => this.audioFailed(error))
   }
 
   /**
@@ -497,12 +498,30 @@ export class HighlightReel {
         if (!cues.length) return null
         return mixAudioCues(cues, this.clips, this.duration, (path) => this.assets.file(path))
       })().catch((error) => {
-        console.warn('[reel] audio failed', error)
-        return null
+        // Not kept: the next play or export tries again.
+        this.audioBuffer = null
+        return this.audioFailed(error)
       })
     }
     return this.audioBuffer
   }
+
+  /** Bumped whenever the sound could not be mixed, so an export can tell that from a silent stretch. */
+  private audioFailures = 0
+
+  private async audioFailed(error: unknown): Promise<null> {
+    console.warn('[reel] audio failed', error)
+    this.audioFailures++
+    await this.assets.retryMissing('sound/')
+    return null
+  }
+
+  /**
+   * The sound of the last exported video: its codec, `silent` when nothing is
+   * heard in that stretch, or `failed` when the sound could not be made and
+   * the video went out without it. Null before the first export.
+   */
+  exportedSound: ExportedSound | null = null
 
   private track(sample: ReplayFrameSample): void {
     for (const shooter of sample.shooters) this.lastShotAt.set(shooter, sample.time)
@@ -829,11 +848,18 @@ export class HighlightReel {
     const video = new CanvasSource(this.canvas, { codec: 'avc', bitrate, keyFrameInterval: 2, hardwareAcceleration })
     output.addVideoTrack(video, { frameRate: fps })
 
+    const failures = this.audioFailures
     const sound = range ? await this.audioRange(range.start, range.end) : await this.audio()
-    const audioCodec =
-      sound && (await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: sound.sampleRate })) ? 'aac' : null
-    if (sound && !audioCodec) console.warn('[reel] this browser cannot encode AAC; exporting without sound')
-    const audioTrack = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: 160_000 }) : null
+    // AAC plays everywhere, but Chromium on Linux and Firefox cannot encode
+    // it; Opus in an MP4 still plays in browsers and most players.
+    let audioCodec: 'aac' | 'opus' | null = null
+    for (const codec of ['aac', 'opus'] as const) {
+      if (!sound || audioCodec) break
+      if (await canEncodeAudio(codec, { numberOfChannels: 2, sampleRate: sound.sampleRate, bitrate: AUDIO_BITRATE })) audioCodec = codec
+    }
+    if (sound && !audioCodec) console.warn('[reel] this browser cannot encode AAC or Opus; exporting without sound')
+    this.exportedSound = audioCodec ?? (sound || this.audioFailures > failures ? 'failed' : 'silent')
+    const audioTrack = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: AUDIO_BITRATE }) : null
     if (audioTrack) output.addAudioTrack(audioTrack)
     await output.start()
     if (audioTrack && sound) {
