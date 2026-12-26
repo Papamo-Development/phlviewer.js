@@ -67,6 +67,19 @@ export type WorldEffect = {
     drop: string;
     color: number;
     amount: number;
+}
+/**
+ * TE_GLOWSPRITE: a light that shows for `life` seconds and then fades, such
+ * as the red flash of a planted bomb. `brightness` runs from 0 to 1.
+ */
+ | {
+    kind: 'glow';
+    time: number;
+    position: number[];
+    sprite: string;
+    scale: number;
+    life: number;
+    brightness: number;
 } | {
     kind: 'field';
     time: number;

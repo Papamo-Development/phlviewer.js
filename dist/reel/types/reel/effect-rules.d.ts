@@ -51,6 +51,10 @@ type HudEntry = {
     width: number;
     height: number;
 };
+/** Seconds a TE_GLOWSPRITE stays visible: its life, then the engine's fade out. */
+export declare const glowLifetime: (life: number) => number;
+/** Strength of a TE_GLOWSPRITE at `age` seconds, from 0 to 1. */
+export declare const glowStrength: (age: number, life: number) => number;
 /**
  * Reads `sprites/hud.txt`: a count, then lines of
  * `name resolution sheet x y width height`. Keeps the 640 entries.

@@ -17,6 +17,7 @@ export type HudOverrides = Partial<{
     clip: number;
     reserve: number;
 }>;
+export type ExportedSound = 'aac' | 'opus' | 'silent' | 'failed';
 export type HighlightReelOptions = {
     /**
      * Values the HLTV demo does not carry (money, armor, exact ammo) for the
@@ -201,6 +202,15 @@ export declare class HighlightReel {
     /** The demo's length in seconds. */
     get matchLength(): number;
     audio(): Promise<AudioBuffer | null>;
+    /** Bumped whenever the sound could not be mixed, so an export can tell that from a silent stretch. */
+    private audioFailures;
+    private audioFailed;
+    /**
+     * The sound of the last exported video: its codec, `silent` when nothing is
+     * heard in that stretch, or `failed` when the sound could not be made and
+     * the video went out without it. Null before the first export.
+     */
+    exportedSound: ExportedSound | null;
     private track;
     /** A health drop: point the damage arcs at the enemy most likely to have caused it. */
     private recordHit;

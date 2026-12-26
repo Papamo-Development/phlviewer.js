@@ -6,6 +6,7 @@ export type TimelineRound = {
     /** Round number as players count it: warmup and restart stubs left out. */
     label: number;
     start: number;
+    /** When the next round begins: a decided round plays on until the restart. */
     end: number;
     winner: HighlightTeam | null;
 };
@@ -41,7 +42,7 @@ export type TimelineObjective = {
  * Real rounds and their numbers as players count them. Restarts and warmup
  * leave short rounds with no winner; those get no number.
  */
-export declare const countRounds: (input: HighlightInput) => TimelineRound[];
+export declare const countRounds: (input: HighlightInput, length?: number) => TimelineRound[];
 /**
  * Builds the match timeline: rounds coloured by winner, the followed player's
  * kills and deaths, bomb events, and the reel's clips.

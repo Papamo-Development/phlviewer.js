@@ -22,6 +22,8 @@ export declare class ReelAssets {
     private readonly files;
     private readonly models;
     constructor(source: GameFileSource);
+    /** Forgets files under `folder` that could not be read, so the next request asks for them again. */
+    retryMissing(folder: string): Promise<void>;
     file(path: string): Promise<ArrayBuffer | null>;
     model(path: string): Promise<LoadedStudioModel | null>;
     /** A fresh posable instance; each drawn entity needs its own. */

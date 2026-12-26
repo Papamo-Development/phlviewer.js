@@ -44,6 +44,12 @@ export declare class WorldEffects {
     private addBlood;
     private addSprite;
     /**
+     * TE_GLOWSPRITE: the red flash of a planted bomb. The engine draws a glow
+     * whole whenever its centre is in view, so the ground right under the bomb
+     * must not cut it: its depth is taken a little nearer to the camera.
+     */
+    private addGlow;
+    /**
      * TE_FIREFIELD, as the engine draws it: `count` sprites at random points in
      * a cube around the position (flat with TEFIRE_FLAG_PLANAR), at half
      * opacity with TEFIRE_FLAG_ALPHA, the animation stretched over their life
