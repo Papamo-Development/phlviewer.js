@@ -1,4 +1,4 @@
-import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny'
+import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny'
 import { ReplaySession } from './replay-session.ts'
 import { type ReelRosterPlayer, defaultReelPlayer, describePlayer, reelRoster, toHighlightInput } from './replay-events.ts'
 import {
@@ -21,6 +21,7 @@ import { drawGameHud } from './game-hud.ts'
 import { damageAt, damageSides, likeliestAttacker, type DamageHit } from './damage-direction.ts'
 import { killIconName, teamOfModel } from './effect-rules.ts'
 import { viewPitchFromEntity } from './replay-session.ts'
+import { exportAudioCodec } from './export-audio.ts'
 import { buildTimeline, countRounds, type TimelineData } from './timeline-data.ts'
 import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
 import type { ReplayFrameSample } from './replay-session.ts'
@@ -850,13 +851,7 @@ export class HighlightReel {
 
     const failures = this.audioFailures
     const sound = range ? await this.audioRange(range.start, range.end) : await this.audio()
-    // AAC plays everywhere, but Chromium on Linux and Firefox cannot encode
-    // it; Opus in an MP4 still plays in browsers and most players.
-    let audioCodec: 'aac' | 'opus' | null = null
-    for (const codec of ['aac', 'opus'] as const) {
-      if (!sound || audioCodec) break
-      if (await canEncodeAudio(codec, { numberOfChannels: 2, sampleRate: sound.sampleRate, bitrate: AUDIO_BITRATE })) audioCodec = codec
-    }
+    const audioCodec = sound ? await exportAudioCodec(sound.sampleRate, AUDIO_BITRATE) : null
     if (sound && !audioCodec) console.warn('[reel] this browser cannot encode AAC or Opus; exporting without sound')
     this.exportedSound = audioCodec ?? (sound || this.audioFailures > failures ? 'failed' : 'silent')
     const audioTrack = audioCodec ? new AudioBufferSource({ codec: audioCodec, bitrate: AUDIO_BITRATE }) : null

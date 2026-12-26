@@ -145,6 +145,12 @@ explosions, and the reel's clips. `reel.drawDemoTime(t)` draws the followed
 player's view at any demo time, so a viewer can browse the whole match, not
 only the highlights. `timeline-view.ts` draws the track used by the dev page.
 
+Browsers without an AAC encoder (Safari before 26, Firefox, Chromium on Linux)
+load `@mediabunny/aac-encoder` when they export. It is a separate file, needs
+`'wasm-unsafe-eval'` and `blob:` workers in the page's Content Security Policy,
+and is built from FFmpeg; see `licenses/aac-encoder`. Where it cannot run, the
+sound is Opus.
+
 ## Highlight reel dev page ##
 
 `reel.html` (`src/reel/dev.ts`) loads a demo and plays its reel. Start it with

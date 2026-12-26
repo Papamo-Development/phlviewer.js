@@ -42,6 +42,7 @@
   },
   "homepage": "https://skyrim.github.io/hlviewer.js",
   "dependencies": {
+    "@mediabunny/aac-encoder": "^1.66.8",
     "gl-matrix": "^3.4.4",
     "mediabunny": "^1.66.8",
     "nanoevents": "^9.0.0",
