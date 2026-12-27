@@ -29,6 +29,7 @@ import type { ReplayFrameSample } from './replay-session.ts'
 import { ReelScene, SCOPE_FOV, viewFov } from './reel-scene.ts'
 import { drawHud, drawScope, hasCrosshair } from './reel-hud.ts'
 import { drawAnnouncement, drawRoundMvp, roundMvpLines } from './announcement.ts'
+import { ViewSeat } from './view-seat.ts'
 import { drawBlindIndicator } from './blind-indicator.ts'
 import { drawAllyTags } from './ally-tags.ts'
 import { drawSpectatorHud, type SpectatorHudData, type SpectatorPlayer, type SpectatorRow } from './spectator-hud.ts'
@@ -104,8 +105,6 @@ const WARM_UP = 1
 /** Sampling step when replaying a round's shots and reloads for the ammo count. */
 const AMMO_STEP = 0.05
 const WARM_UP_STEP = 1 / 30
-/** Seconds the view stays with a player who just died before it moves to someone alive. */
-const DEATH_VIEW_TIME = 3
 
 
 
@@ -364,7 +363,7 @@ export class HighlightReel {
     // The extra second past the end keeps the clip fade out of the buffer.
     const span = { reelStart: 0, startTime: start, endTime: end + 1 }
     const resume = this.lastDemoTime
-    const cues = collectAudioCues(this.session, [span], (time) => this.slotAt(time), sentences)
+    const cues = collectAudioCues(this.session, [span], this.listeners(), sentences)
     // Collecting moved the session; put it back where drawing left it.
     this.session.seek(resume)
     if (!cues.length) return null
@@ -437,8 +436,7 @@ export class HighlightReel {
     this.endBackground = null
     // Another clip key, so the next frame replays the round for the new player.
     this.currentClip = Number.NaN
-    this.followedAliveAt = Number.NEGATIVE_INFINITY
-    this.standIn = null
+    this.pictureSeat = this.newSeat()
     this.setEndCard(this.endCardAsked)
     this.scene.placeFreeBehindFollowed()
   }
@@ -521,7 +519,7 @@ export class HighlightReel {
     if (!this.audioBuffer) {
       this.audioBuffer = (async () => {
         const sentences = await this.sentences()
-        const cues = collectAudioCues(this.session, this.clips, (time) => this.slotAt(time), sentences)
+        const cues = collectAudioCues(this.session, this.clips, this.listeners(), sentences)
         // Collecting moved the session; the next draw seeks again.
         this.currentClip = -1
         if (!cues.length) return null
@@ -553,6 +551,7 @@ export class HighlightReel {
   exportedSound: ExportedSound | null = null
 
   private track(sample: ReplayFrameSample): void {
+    this.scene.addShots(sample)
     for (const shooter of sample.shooters) this.lastShotAt.set(shooter, sample.time)
     const me = sample.players.find((player) => player.entityIndex === this.followed)
     if (!me) return
@@ -673,9 +672,11 @@ export class HighlightReel {
       this.damageHits = []
       this.lastHealth = null
       this.lastShotAt.clear()
+      this.scene.clearHoles()
       this.session.seek(roundStart)
       await this.scene.prepare(this.session.sample(roundStart), this.followed)
       for (let time = roundStart; time < warmStart; time += AMMO_STEP) this.track(this.session.sample(time))
+      this.scene.placeHoles()
       for (let time = warmStart; time < demoTime; time += WARM_UP_STEP) {
         const sample = this.session.sample(time)
         this.track(sample)
@@ -689,11 +690,12 @@ export class HighlightReel {
     this.track(sample)
     // Whose eyes the frame is seen through: the followed player, or someone
     // else while they are dead or not in the match yet.
-    const eyes = this.eyes(sample, demoTime)
+    const eyes = this.pictureSeat.at(sample.players, this.followed, demoTime)
     const standIn = eyes !== this.followed
     await this.scene.prepare(sample, eyes)
     this.scene.render(sample, eyes, Math.max(demoTime - this.lastDemoTime, 0))
     this.lastDemoTime = demoTime
+    this.lastDrawn = { sample, eyes }
 
     const { width, height } = this.canvas
     this.context.drawImage(this.glCanvas, 0, 0, width, height)
@@ -743,34 +745,41 @@ export class HighlightReel {
     }, this.watermark, this.killIcons, this.labels && !this.spectator, firstPerson && !scoped && hasCrosshair(weapon))
   }
 
-  /** Everyone's state for the observer's HUD at a demo time. */
+  private lastDrawn: { sample: ReplayFrameSample; eyes: number } | null = null
+
   /**
-   * The player the frame is seen through. It is the followed player while
-   * they are alive, and for the first seconds after they die, as in the game.
-   * After that, or while they are not in the match yet, it is a living
-   * teammate, or else any living player, kept until that player dies too.
+   * The moment on screen through the player's eyes, without any HUD: a picture
+   * of the match for a card or a list. It is the same whichever camera is in
+   * use, which stays as it is. Null before the first frame and while that
+   * player is dead, when there is only the floor to see.
    */
-  private eyes(sample: ReplayFrameSample, demoTime: number): number {
-    const alive = (slot: number): boolean => sample.players.some((player) => player.entityIndex === slot && player.alive)
-    if (alive(this.followed)) {
-      this.followedAliveAt = demoTime
-      this.standIn = null
-      return this.followed
-    }
-    const sinceAlive = demoTime - this.followedAliveAt
-    if (sinceAlive >= 0 && sinceAlive < DEATH_VIEW_TIME) return this.followed
-    if (this.standIn !== null && alive(this.standIn)) return this.standIn
-    // Asked only when a new pair of eyes is needed, so the side is the one of this half.
-    const team = reelRoster(this.session.matchEvents, demoTime).find((entry) => entry.ref === this.player)?.team ?? null
-    const living = sample.players.filter((player) => player.alive && player.entityIndex !== this.followed)
-    const choice = living.find((player) => team !== null && teamOfModel(player.model) === team) ?? living[0]
-    this.standIn = choice?.entityIndex ?? null
-    return this.standIn ?? this.followed
+  picture(width: number, height: number): HTMLCanvasElement | null {
+    const last = this.lastDrawn
+    if (!last?.sample.players.some((player) => player.entityIndex === last.eyes && player.alive)) return null
+    const copy = document.createElement('canvas')
+    copy.width = width
+    copy.height = height
+    this.scene.renderEyes(last.sample, last.eyes)
+    // Fills the picture and cuts the sides or the top off when the shapes differ.
+    const scale = Math.max(width / this.glCanvas.width, height / this.glCanvas.height)
+    const [across, down] = [this.glCanvas.width * scale, this.glCanvas.height * scale]
+    copy.getContext('2d')!.drawImage(this.glCanvas, (width - across) / 2, (height - down) / 2, across, down)
+    return copy
   }
 
-  private followedAliveAt = Number.NEGATIVE_INFINITY
-  private standIn: number | null = null
+  private pictureSeat = this.newSeat()
 
+  private newSeat(): ViewSeat {
+    return new ViewSeat((time) => reelRoster(this.session.matchEvents, time).find((entry) => entry.ref === this.player)?.team ?? null)
+  }
+
+  /** Whose ears the sound is heard through: the same player the picture shows. */
+  private listeners(): (time: number, sample: ReplayFrameSample) => number {
+    const seat = this.newSeat()
+    return (time, sample) => seat.at(sample.players, this.slotAt(time), time)
+  }
+
+  /** Everyone's state for the observer's HUD at a demo time. */
   private spectatorData(sample: ReplayFrameSample, demoTime: number, roundNumber: number, eyes: number): SpectatorHudData {
     // Who holds each slot comes from the match record, so players who are dead
     // or out of the frame at this moment are listed too.

@@ -241,16 +241,19 @@ export declare class HighlightReel {
     /** Match timeline data for the followed player: rounds, kills, deaths, bomb events and the reel's clips. */
     timeline(): TimelineData;
     private render;
-    /** Everyone's state for the observer's HUD at a demo time. */
+    private lastDrawn;
     /**
-     * The player the frame is seen through. It is the followed player while
-     * they are alive, and for the first seconds after they die, as in the game.
-     * After that, or while they are not in the match yet, it is a living
-     * teammate, or else any living player, kept until that player dies too.
+     * The moment on screen through the player's eyes, without any HUD: a picture
+     * of the match for a card or a list. It is the same whichever camera is in
+     * use, which stays as it is. Null before the first frame and while that
+     * player is dead, when there is only the floor to see.
      */
-    private eyes;
-    private followedAliveAt;
-    private standIn;
+    picture(width: number, height: number): HTMLCanvasElement | null;
+    private pictureSeat;
+    private newSeat;
+    /** Whose ears the sound is heard through: the same player the picture shows. */
+    private listeners;
+    /** Everyone's state for the observer's HUD at a demo time. */
     private spectatorData;
     /**
      * Renders every frame at a fixed rate and encodes H.264 into an MP4 with

@@ -7,9 +7,9 @@ import type { ReplayState, WorldEffect } from '../Replay/ReplayState.ts'
 import type { EntityTransform } from '../Replay/EntityTransform.ts'
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts'
 import { resolveWeaponEventEntityIndex } from '../Replay/WeaponEffects.ts'
-import { getSpectatorEyeHeight } from '../PlayerView.ts'
 import { playerModelName, playerModelPath } from './assets.ts'
 import { teamOfModel } from './effect-rules.ts'
+export { eyeHeight, viewPitchFromEntity } from './view-angles.ts'
 import { heldModelOf, likelyWeapon, skinHeldModels, type SlotShot } from './held-weapon.ts'
 
 
@@ -122,15 +122,6 @@ export type ReplayFrameSample = {
   }
 }
 
-/**
- * GoldSrc stores a player's view pitch in the entity as pitch / -3, as an
- * angle in 0-360. Wrap it to ±180 first: 359.6 means -0.4, not a full turn.
- */
-export const viewPitchFromEntity = (networkPitch: number): number => {
-  const wrapped = ((((networkPitch + 180) % 360) + 360) % 360) - 180
-  return Math.max(-89, Math.min(89, wrapped * -3))
-}
-
 const roundMvpAt = (texts: ReplayState['hudTexts'], time: number): ReplayFrameSample['roundMvp'] => {
   for (const { text, expiresAt } of Object.values(texts)) {
     const mvp = expiresAt > time ? parseRoundMvp(text) : null
@@ -138,9 +129,6 @@ const roundMvpAt = (texts: ReplayState['hudTexts'], time: number): ReplayFrameSa
   }
   return null
 }
-
-export const eyeHeight = (entity: any): number =>
-  getSpectatorEyeHeight(entity?.solid, entity?.usehull)
 
 /**
  * Plays a parsed demo forward in time. Seeking restores the nearest ten-second

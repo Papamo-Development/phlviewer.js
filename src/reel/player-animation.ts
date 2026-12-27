@@ -98,7 +98,8 @@ export const advancePlayerPose = (
     state.velocity = [0, 0]
     state.secondsSinceMovement = 0
   } else if (distance > 0.001) {
-    const sampleTime = Math.max(state.secondsSinceMovement, dt)
+    // A still picture advances no time (dt 0), so never divide by it.
+    const sampleTime = Math.max(state.secondsSinceMovement, dt, 0.001)
     state.lastOrigin = [origin[0], origin[1]]
     state.velocity = [dx / sampleTime, dy / sampleTime]
     state.secondsSinceMovement = 0

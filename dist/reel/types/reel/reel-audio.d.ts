@@ -1,4 +1,4 @@
-import type { ReplaySession } from './replay-session.ts';
+import type { ReplayFrameSample, ReplaySession } from './replay-session.ts';
 import { parseSentences, shotSound, spatialize } from './effect-rules.ts';
 export { parseSentences, shotSound, spatialize };
 /** A sound placed in the reel: one mono file, its stereo gains and pitch. */
@@ -28,8 +28,8 @@ export type ClipSpan = {
  * player's position. Leaves the session at the last clip's end.
  */
 export declare const collectAudioCues: (session: ReplaySession, clips: ClipSpan[], 
-/** The entity index of the followed player at a demo time. */
-followedAt: (time: number) => number, sentences: ReadonlyMap<string, string>) => AudioCue[];
+/** The entity index of the player the sound is heard through at a demo time. */
+listenerAt: (time: number, sample: ReplayFrameSample) => number, sentences: ReadonlyMap<string, string>) => AudioCue[];
 /**
  * Mixes cues into one stereo buffer with an OfflineAudioContext, so preview
  * and export hear the same thing. Each clip goes through its own gain with a

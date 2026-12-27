@@ -2,6 +2,7 @@ import { type RoundMvp } from './announcement.ts';
 import type { ReplayState, WorldEffect } from '../Replay/ReplayState.ts';
 import type { EntityTransform } from '../Replay/EntityTransform.ts';
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts';
+export { eyeHeight, viewPitchFromEntity } from './view-angles.ts';
 export type ReplayPlayerFrame = {
     entityIndex: number;
     name: string;
@@ -105,12 +106,6 @@ export type ReplayFrameSample = {
         bombPlanted: boolean;
     };
 };
-/**
- * GoldSrc stores a player's view pitch in the entity as pitch / -3, as an
- * angle in 0-360. Wrap it to ±180 first: 359.6 means -0.4, not a full turn.
- */
-export declare const viewPitchFromEntity: (networkPitch: number) => number;
-export declare const eyeHeight: (entity: any) => number;
 /**
  * Plays a parsed demo forward in time. Seeking restores the nearest ten-second
  * chunk snapshot and replays frames up to the target, so a clip can start

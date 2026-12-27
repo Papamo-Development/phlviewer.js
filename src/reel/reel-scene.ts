@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { BulletHoles } from './bullet-holes.ts'
 import type { Bsp } from '../Bsp.ts'
 import type { StudioModel } from '../Parsers/StudioModel.ts'
 import { buildWorld, WORLD_BRIGHTNESS } from './world.ts'
@@ -123,6 +124,7 @@ export class ReelScene {
   private effects: WorldEffects | null = null
   /** The map's geometry alone, for line-of-sight tests. */
   private mapGroup: THREE.Object3D | null = null
+  private holes: BulletHoles | null = null
   private readonly raycaster = new THREE.Raycaster()
   private readonly pending = new Set<string>()
   private viewModel: ViewModelState | null = null
@@ -217,7 +219,24 @@ export class ReelScene {
     this.lightPoint = buildLightPoint(bsp)
     this.world.add(group)
     this.mapGroup = group
+    this.holes?.dispose()
+    this.holes = new BulletHoles(this.world, group, (path) => this.assets.file(path))
     return missingTextures
+  }
+
+  /** Notes a sample's shots for the bullet holes they leave. */
+  addShots(sample: ReplayFrameSample): void {
+    this.holes?.add(sample)
+  }
+
+  /** Forgets every bullet hole: another round, or a jump in time that notes them again. */
+  clearHoles(): void {
+    this.holes?.clear()
+  }
+
+  /** Makes the holes of all the shots noted, at once. */
+  placeHoles(): void {
+    this.holes?.update(true)
   }
 
   /** Loads every model the sample needs. Draw calls before it finish skip what is missing. */
@@ -641,6 +660,7 @@ export class ReelScene {
       this.skyCamera.updateProjectionMatrix()
     }
 
+    this.holes?.update()
     this.renderer.clear()
     if (this.skyScene.children.length) {
       // The sky is infinitely far away: same rotation as the view, no position.
@@ -658,6 +678,23 @@ export class ReelScene {
     this.renderer.clearDepth()
     // The gun in hand belongs to the player's own eyes only.
     if (this.cameraMode === 'first' && fov > SCOPE_FOV) this.renderer.render(this.viewScene, this.viewCamera)
+  }
+
+  /**
+   * Draws the moment last rendered once more through the eyes of `followed`,
+   * whatever the camera is; the next `render` is as it would have been. Nothing of the
+   * moment is played twice: no new flash, sound mark or blood, and no time passes.
+   */
+  renderEyes(sample: ReplayFrameSample, followed: number): void {
+    const { mode, allies } = this
+    this.mode = 'first'
+    this.allies = false
+    try {
+      this.render({ ...sample, shots: [], shooters: [], effects: [] }, followed, 0)
+    } finally {
+      this.mode = mode
+      this.allies = allies
+    }
   }
 
   /** Where the camera sits: the player's eyes, behind the player, or flying free. */
@@ -768,6 +805,7 @@ export class ReelScene {
 
   dispose(): void {
     this.xray.dispose()
+    this.holes?.dispose()
     for (const visual of this.players.values()) {
       visual.studio.dispose()
       visual.weapon?.studio.dispose()

@@ -39,6 +39,7 @@ export declare class ReelScene {
     private effects;
     /** The map's geometry alone, for line-of-sight tests. */
     private mapGroup;
+    private holes;
     private readonly raycaster;
     private readonly pending;
     private viewModel;
@@ -76,6 +77,12 @@ export declare class ReelScene {
     setSky(sky: THREE.Group | null): void;
     /** Builds the map; returns texture names no WAD provided. */
     setMap(bsp: Bsp, wads: ArrayBuffer[]): string[];
+    /** Notes a sample's shots for the bullet holes they leave. */
+    addShots(sample: ReplayFrameSample): void;
+    /** Forgets every bullet hole: another round, or a jump in time that notes them again. */
+    clearHoles(): void;
+    /** Makes the holes of all the shots noted, at once. */
+    placeHoles(): void;
     /** Loads every model the sample needs. Draw calls before it finish skip what is missing. */
     prepare(sample: ReplayFrameSample, followed: number): Promise<void>;
     /** Finds the first-person model for a weapon model, trying each candidate in order. */
@@ -100,6 +107,12 @@ export declare class ReelScene {
     private view;
     /** Draws the sample as seen by entity `followed`. `dt` is the time since the last draw. */
     render(sample: ReplayFrameSample, followed: number, dt: number): void;
+    /**
+     * Draws the moment last rendered once more through the eyes of `followed`,
+     * whatever the camera is; the next `render` is as it would have been. Nothing of the
+     * moment is played twice: no new flash, sound mark or blood, and no time passes.
+     */
+    renderEyes(sample: ReplayFrameSample, followed: number): void;
     /** Where the camera sits: the player's eyes, behind the player, or flying free. */
     get cameraMode(): CameraMode;
     set cameraMode(mode: CameraMode);

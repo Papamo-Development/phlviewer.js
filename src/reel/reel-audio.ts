@@ -2,6 +2,7 @@ import type { ReplayFrameSample, ReplaySession, ReplaySoundMessage } from './rep
 import { ATTN_NORM, noise, parseSentences, shotSound, spatialize, teamOfModel, type Listener } from './effect-rules.ts'
 
 export { parseSentences, shotSound, spatialize }
+import { DEATH_VIEW_TIME } from './view-seat.ts'
 import { eyeHeight } from './replay-session.ts'
 
 /** A sound placed in the reel: one mono file, its stereo gains and pitch. */
@@ -31,6 +32,8 @@ const independentChannel = (channel: number) => channel === 0 || channel === 6
 const CUE_LEAD = 1
 const CLIP_FADE = 0.12
 const SAMPLE_STEP = 1 / 60
+/** Steps of the walk that finds out who is listening when a clip starts. */
+const SEAT_STEP = 0.1
 
 /**
  * Walks each clip from a little before its start to its end and turns the
@@ -40,13 +43,18 @@ const SAMPLE_STEP = 1 / 60
 export const collectAudioCues = (
   session: ReplaySession,
   clips: ClipSpan[],
-  /** The entity index of the followed player at a demo time. */
-  followedAt: (time: number) => number,
+  /** The entity index of the player the sound is heard through at a demo time. */
+  listenerAt: (time: number, sample: ReplayFrameSample) => number,
   sentences: ReadonlyMap<string, string>
 ): AudioCue[] => {
   const cues: AudioCue[] = []
   clips.forEach((clip, clipIndex) => {
     const from = Math.max(0, clip.startTime - CUE_LEAD)
+    // Walk up to the start first, so a player who died just before it is
+    // still the one listening, as in the picture.
+    const before = Math.max(0, from - DEATH_VIEW_TIME)
+    session.seek(before)
+    for (let time = before; time < from; time += SEAT_STEP) listenerAt(time, session.sample(time))
     const recording = session.recordSounds()
     session.seek(from)
     let taken = 0
@@ -56,14 +64,14 @@ export const collectAudioCues = (
 
     for (let time = from; time <= clip.endTime + 1e-6; time += SAMPLE_STEP) {
       const sample: ReplayFrameSample = session.sample(time)
-      const followed = followedAt(time)
+      const followed = listenerAt(time, sample)
       const me = sample.players.find((player) => player.entityIndex === followed)
       if (me) {
         const [x, y, z] = me.transform.origin
         listener = { origin: [x, y, z + eyeHeight(me.entity)], yaw: me.transform.angles[1], entityIndex: followed }
       }
-      // Before the followed player is first seen (dead, or not in the match
-      // yet) only sound without a place is heard: the announcer and commands.
+      // Before there is anyone to listen through (nobody in the match yet)
+      // only sound without a place is heard: the announcer and commands.
       const heardFrom = listener
       const myTeam = me ? teamOfModel(me.model) : null
       const positionOf = (entityIndex: number) =>
