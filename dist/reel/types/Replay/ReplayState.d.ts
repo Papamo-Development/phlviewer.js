@@ -18,6 +18,8 @@ export type ChatMessage = {
     expiresAt: number;
 };
 export type HudMessage = {
+    /** The game's own name for the message, such as `#CTs_Win`, or plain text. */
+    token: string;
     text: string;
     expiresAt: number;
 };
@@ -103,6 +105,11 @@ export declare class ReplayState {
     deathNotices: DeathNotice[];
     chatMessages: ChatMessage[];
     hudMessages: HudMessage[];
+    /** The server's text on the HUD (TE_TEXTMESSAGE) by channel; a new one replaces the last. */
+    hudTexts: Record<number, {
+        text: string;
+        expiresAt: number;
+    }>;
     brokenBrushPositions: number[][];
     effects: WorldEffect[];
     lastRoundTime: number | null;

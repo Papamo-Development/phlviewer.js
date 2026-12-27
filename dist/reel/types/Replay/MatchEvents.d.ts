@@ -71,12 +71,20 @@ export type ServerClockSample = {
     demoTime: number;
     serverTime: number;
 };
+/** The score from a demo time on, as the server sent it; recorded when it changes. */
+export type ScoreSample = {
+    mapIndex: number;
+    time: number;
+    ct: number;
+    terrorist: number;
+};
 export type ExtractedMatchEvents = {
     players: MatchPlayer[];
     events: MatchEvent[];
     warnings: string[];
     /** About one sample a second, plus one at every jump of the server clock. */
     clock?: ServerClockSample[];
+    scores?: ScoreSample[];
 };
 export declare class MatchEventExtractor {
     private events;
@@ -96,6 +104,7 @@ export declare class MatchEventExtractor {
     private deathMessageCount;
     private roundStartDeaths;
     private clock;
+    private scores;
     private previousClock;
     observe(frame: any, replayPlayers: any[], mapIndex: number, mapName: string): void;
     finish(): ExtractedMatchEvents;
@@ -111,6 +120,7 @@ export declare class MatchEventExtractor {
     /** The team of a player slot: what the server said, or else what the player's model shows. */
     private teamOf;
     private noteClock;
+    private noteScore;
     private startMap;
     private startRound;
     private ensureRound;

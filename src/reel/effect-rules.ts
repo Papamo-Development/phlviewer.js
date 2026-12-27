@@ -90,9 +90,12 @@ export const teamOfModel = (model: string): 'ct' | 'terrorist' | null => {
   return null
 }
 
+/** The announcer's lines, the same in every version of the game, for when its sentence list cannot be read. */
+const ANNOUNCER_LINES = ['terwin', 'ctwin', 'rounddraw', 'bombpl', 'bombdef']
+
 /** Reads `sound/sentences.txt`: `MRAD_terwin radio/terwin` → `radio/terwin.wav`. */
 export const parseSentences = (text: string): Map<string, string> => {
-  const sentences = new Map<string, string>()
+  const sentences = new Map(ANNOUNCER_LINES.map((line) => [`MRAD_${line.toUpperCase()}`, `radio/${line}.wav`]))
   for (const line of text.split(/\r?\n/)) {
     const fields = line.trim().split(/\s+/)
     if (fields.length < 2 || fields[0].startsWith('//')) continue

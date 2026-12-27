@@ -84,12 +84,16 @@ export type MatchEvent =
  */
 export type ServerClockSample = { mapIndex: number; demoTime: number; serverTime: number }
 
+/** The score from a demo time on, as the server sent it; recorded when it changes. */
+export type ScoreSample = { mapIndex: number; time: number; ct: number; terrorist: number }
+
 export type ExtractedMatchEvents = {
   players: MatchPlayer[]
   events: MatchEvent[]
   warnings: string[]
   /** About one sample a second, plus one at every jump of the server clock. */
   clock?: ServerClockSample[]
+  scores?: ScoreSample[]
 }
 
 const SVC_TIME = 7
@@ -189,6 +193,7 @@ export class MatchEventExtractor {
   private deathMessageCount = 0
   private roundStartDeaths = 0
   private clock: ServerClockSample[] = []
+  private scores: ScoreSample[] = []
   private previousClock: ServerClockSample | null = null
 
   observe(frame: any, replayPlayers: any[], mapIndex: number, mapName: string) {
@@ -230,6 +235,11 @@ export class MatchEventExtractor {
       if (name === 'TeamInfo' && payload && payload.length >= 2) {
         this.slotTeams.set(payload[0], TEAM_NAMES[readCString(payload, 1)] ?? null)
         this.synchronizePlayers(frame, replayPlayers)
+        continue
+      }
+
+      if (name === 'TeamScore' && payload) {
+        this.noteScore(frame.time, payload)
         continue
       }
 
@@ -318,7 +328,8 @@ export class MatchEventExtractor {
         return { ...event }
       }),
       warnings,
-      clock: this.clock.map((sample) => ({ ...sample }))
+      clock: this.clock.map((sample) => ({ ...sample })),
+      scores: this.scores.map((sample) => ({ ...sample }))
     }
   }
 
@@ -426,6 +437,19 @@ export class MatchEventExtractor {
       this.clock.push({ mapIndex: this.mapIndex, demoTime, serverTime })
     }
     this.previousClock = { mapIndex: this.mapIndex, demoTime, serverTime }
+  }
+
+  private noteScore(time: number, payload: Uint8Array) {
+    const team = readCString(payload, 0)
+    const at = team.length + 1
+    if (at + 1 >= payload.length) return
+    const side = /^ct$/i.test(team) ? 'ct' : /^terrorist$/i.test(team) ? 'terrorist' : null
+    if (!side) return
+    const value = payload[at] | (payload[at + 1] << 8)
+    const last = this.scores[this.scores.length - 1]
+    const current = last?.mapIndex === this.mapIndex ? last : { ct: 0, terrorist: 0 }
+    if (last?.mapIndex === this.mapIndex && last[side] === value) return
+    this.scores.push({ ct: current.ct, terrorist: current.terrorist, [side]: value, mapIndex: this.mapIndex, time })
   }
 
   private startMap(frame: any, mapIndex: number, mapName: string) {

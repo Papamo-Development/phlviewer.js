@@ -123,6 +123,11 @@ that ended.
   (preferring one who just fired). Damage with no likely shooter lights all
   four, as world damage does in the game.
 - **Kill feed** with the game's own weapon and headshot icons.
+- **Announcements** in the middle of the screen, such as "Terrorists Win!" and
+  "The bomb has been planted!", from the demo's `TextMsg` messages. They show
+  for three seconds in every view and in exports. `text.announcement(token)`
+  translates them; game tokens the viewer has no words for are left out. The
+  1.6 Competitive server's round MVP is shown too, when the demo has it.
 - **Reel labels:** the player name and clip title in the top left, and a title
   card such as "DOUBLE KILL" at the start of each clip.
 
@@ -138,6 +143,11 @@ The mix is compressed and limited so nothing clips. `reel.audio()` returns the
 highlights' sound; `reel.audioRange(start, end)` any stretch of the match.
 
 ### Match timeline ###
+
+A round's number follows the score the server sent (12-10 is round 23), so it
+starts over when a restart or the end of the warmup resets the score, and so do
+the kills and deaths on the observer's HUD. A demo without a score has its
+rounds counted.
 
 `reel.timeline()` returns the match for a scrubber: rounds with their winner,
 the followed player's kills and deaths (with weapon), bomb plants, defuses and

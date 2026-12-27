@@ -3,7 +3,7 @@ import { type ReelText } from './text.ts';
 export type TimelineRound = {
     /** The parser's round number. */
     round: number;
-    /** Round number as players count it: warmup and restart stubs left out. */
+    /** Round number as players count it: the score's, or else counted with warmup and restart stubs left out. */
     label: number;
     start: number;
     /** When the next round begins: a decided round plays on until the restart. */
@@ -38,9 +38,11 @@ export type TimelineObjective = {
     round: number;
     objective: 'bomb-planted' | 'bomb-defused' | 'bomb-exploded';
 };
+/** When the match on at a demo time started, so kills from a warmup or a restarted game are left out. */
+export declare const matchStart: (input: HighlightInput, time: number) => number;
 /**
- * Real rounds and their numbers as players count them. Restarts and warmup
- * leave short rounds with no winner; those get no number.
+ * Real rounds and their numbers as players count them. With a score in the
+ * demo the number follows it, so it starts over when the score does.
  */
 export declare const countRounds: (input: HighlightInput, length?: number) => TimelineRound[];
 /**

@@ -62,18 +62,20 @@ export const collectAudioCues = (
         const [x, y, z] = me.transform.origin
         listener = { origin: [x, y, z + eyeHeight(me.entity)], yaw: me.transform.angles[1], entityIndex: followed }
       }
-      if (!listener) continue
+      // Before the followed player is first seen (dead, or not in the match
+      // yet) only sound without a place is heard: the announcer and commands.
+      const heardFrom = listener
       const myTeam = me ? teamOfModel(me.model) : null
       const positionOf = (entityIndex: number) =>
         sample.players.find((player) => player.entityIndex === entityIndex)?.transform.origin
 
-      for (const shot of sample.shots) {
+      for (const shot of heardFrom ? sample.shots : []) {
         const name = shotSound(shot, time * 1000 + shot.entityIndex)
         if (!name) continue
         const own = shot.entityIndex === followed
         const origin = positionOf(shot.entityIndex)
         if (!own && !origin) continue
-        const [left, right] = own ? [1, 1] : spatialize(listener, origin as number[], 1, ATTN_NORM)
+        const [left, right] = own ? [1, 1] : spatialize(heardFrom as Listener, origin as number[], 1, ATTN_NORM)
         if (left + right <= 0.01) continue
         cues.push({
           reelTime: reelTime(time),
@@ -97,10 +99,11 @@ export const collectAudioCues = (
       }
       for (const message of due) {
         if (message.kind === 'sound') {
+          if (!heardFrom) continue
           const key = independentChannel(message.channel) ? null : `${message.entityIndex}:${message.channel}`
           const own = message.entityIndex === followed
-          const origin = own ? listener.origin : message.origin
-          const [left, right] = own ? [message.volume, message.volume] : spatialize(listener, origin, message.volume, message.attenuation)
+          const origin = own ? heardFrom.origin : message.origin
+          const [left, right] = own ? [message.volume, message.volume] : spatialize(heardFrom, origin, message.volume, message.attenuation)
           if (!message.stop && left + right <= 0.01) continue
           cues.push({
             reelTime: reelTime(message.time),

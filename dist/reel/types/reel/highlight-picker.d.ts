@@ -27,6 +27,8 @@ export type HighlightRound = {
     winner: HighlightTeam | null;
     /** Players on each side when the round started. */
     sizes: Record<HighlightTeam, number>;
+    /** Rounds both teams had won when this one started; missing when the demo has no score. */
+    played?: number;
 };
 export type HighlightInput = {
     kills: HighlightKill[];

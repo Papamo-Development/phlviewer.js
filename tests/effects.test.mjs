@@ -38,6 +38,7 @@ test('silenced weapons use their silenced fire sounds', () => {
 test('sentences and HUD sprite lists are parsed', () => {
   const sentences = parseSentences('// radio\nMRAD_terwin radio/terwin\nMRAD_GO radio/com_go')
   assert.equal(sentences.get('MRAD_TERWIN'), 'radio/terwin.wav')
+  assert.equal(parseSentences('').get('MRAD_BOMBPL'), 'radio/bombpl.wav')
   const hud = parseHudText('3\nd_ak47 320 640hud1 192 80 48 16\nd_ak47 640 640hud1 192 80 48 16\nd_aug\t640 640hud1 148 240 44 16')
   assert.deepEqual(hud.map((entry) => [entry.name, entry.sheet, entry.x, entry.width]), [['d_ak47', '640hud1', 192, 48], ['d_aug', '640hud1', 148, 44]])
   assert.equal(killIconName('AK47'), 'd_ak47')

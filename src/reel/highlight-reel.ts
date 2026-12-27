@@ -23,11 +23,12 @@ import { damageAt, damageSides, likeliestAttacker, type DamageHit } from './dama
 import { killIconName, teamOfModel } from './effect-rules.ts'
 import { viewPitchFromEntity } from './replay-session.ts'
 import { exportAudioCodec } from './export-audio.ts'
-import { buildTimeline, countRounds, type TimelineData } from './timeline-data.ts'
+import { buildTimeline, countRounds, matchStart, type TimelineData } from './timeline-data.ts'
 import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
 import type { ReplayFrameSample } from './replay-session.ts'
 import { ReelScene, SCOPE_FOV, viewFov } from './reel-scene.ts'
 import { drawHud, drawScope, hasCrosshair } from './reel-hud.ts'
+import { drawAnnouncement, drawRoundMvp, roundMvpLines } from './announcement.ts'
 import { drawBlindIndicator } from './blind-indicator.ts'
 import { drawAllyTags } from './ally-tags.ts'
 import { drawSpectatorHud, type SpectatorHudData, type SpectatorPlayer, type SpectatorRow } from './spectator-hud.ts'
@@ -726,6 +727,13 @@ export class HighlightReel {
     const blindness = ownHud && firstPerson && me?.alive ? this.scene.blindness(demoTime) : null
     drawAllyTags(this.context, width, height, this.scene.allyTags(sample, eyes, width, height), this.killIcons)
     if (blindness) drawBlindIndicator(this.context, width, height, blindness, this.scene.whiteout(demoTime))
+    const mvp = sample.roundMvp
+    if (mvp) drawRoundMvp(this.context, width, height, this.text.roundMvp?.(mvp) ?? roundMvpLines(mvp), mvp.expiresAt - demoTime)
+    const announcement = sample.announcement
+    if (announcement) {
+      const words = this.text.announcement?.(announcement.token) ?? announcement.text
+      drawAnnouncement(this.context, width, height, words, announcement.expiresAt - demoTime)
+    }
     drawHud(this.context, width, height, sample, {
       clip,
       roundLabel: this.roundLabels.get(roundNumber) ?? roundNumber,
@@ -781,10 +789,11 @@ export class HighlightReel {
     }
     const inFrame = new Map(sample.players.map((player) => [player.entityIndex, player]))
     const counted = this.highlightInput.rounds
+    const started = matchStart(this.highlightInput, demoTime)
     const kills = new Map<number, number>()
     const deaths = new Map<number, number>()
     for (const event of this.session.matchEvents.events) {
-      if (event.type !== 'kill' || event.time > demoTime) continue
+      if (event.type !== 'kill' || event.time > demoTime || event.time < started) continue
       // Warm-up kills are not part of the match.
       if (!counted.some((round) => event.time >= round.startTime && event.time <= round.endTime)) continue
       deaths.set(event.victimSlot, (deaths.get(event.victimSlot) ?? 0) + 1)

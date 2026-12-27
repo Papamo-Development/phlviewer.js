@@ -1,5 +1,5 @@
 import { SVC } from './FrameDataReader'
-import { localizeText } from './TextMessages'
+import { hasText, localizeText } from './TextMessages'
 import { resolveWeaponEventEntityIndex } from './WeaponEffects'
 import {
   isPlayerEntityIndex,
@@ -31,6 +31,8 @@ export type ChatMessage = {
 }
 
 export type HudMessage = {
+  /** The game's own name for the message, such as `#CTs_Win`, or plain text. */
+  token: string
   text: string
   expiresAt: number
 }
@@ -182,6 +184,8 @@ export class ReplayState {
   deathNotices: DeathNotice[]
   chatMessages: ChatMessage[]
   hudMessages: HudMessage[]
+  /** The server's text on the HUD (TE_TEXTMESSAGE) by channel; a new one replaces the last. */
+  hudTexts: Record<number, { text: string; expiresAt: number }>
   brokenBrushPositions: number[][]
   effects: WorldEffect[]
   lastRoundTime: number | null
@@ -204,6 +208,7 @@ export class ReplayState {
       this.deathNotices = JSON.parse(JSON.stringify(obj.deathNotices ?? []))
       this.chatMessages = JSON.parse(JSON.stringify(obj.chatMessages ?? []))
       this.hudMessages = JSON.parse(JSON.stringify(obj.hudMessages ?? []))
+      this.hudTexts = JSON.parse(JSON.stringify(obj.hudTexts ?? {}))
       this.brokenBrushPositions = JSON.parse(JSON.stringify(obj.brokenBrushPositions ?? []))
       this.effects = JSON.parse(JSON.stringify(obj.effects ?? []))
       this.lastRoundTime = obj.lastRoundTime ?? null
@@ -224,6 +229,7 @@ export class ReplayState {
       this.deathNotices = []
       this.chatMessages = []
       this.hudMessages = []
+      this.hudTexts = {}
       this.brokenBrushPositions = []
       this.effects = []
       this.lastRoundTime = null
@@ -459,8 +465,8 @@ export class ReplayState {
                 senderName
               )
             } else if (destination === 4) {
-              const text = localizeText(format, parameters)
-              if (text) this.hudMessages = [{ text, expiresAt: frame.time + 3 }]
+              const text = hasText(format) ? localizeText(format, parameters) : ''
+              if (text) this.hudMessages = [{ token: format, text, expiresAt: frame.time + 3 }]
             }
             continue
           }
@@ -485,6 +491,16 @@ export class ReplayState {
           }
           if (message.type === SVC.TEMPENTITY && [104, 109, 116, 117, 118].includes(message.data.type)) {
             this.decals.push(JSON.parse(JSON.stringify(message.data)))
+          }
+          if (message.type === SVC.TEMPENTITY && message.data.type === 29) {
+            // Times are sent as 8.8 fixed point seconds.
+            const seconds = (Number(message.data.fadeInTime) + Number(message.data.holdTime) + Number(message.data.fadeOutTime)) / 256
+            if (Number.isFinite(seconds)) {
+              this.hudTexts[Number(message.data.channel) || 0] = {
+                text: decodeUtf8Bytes(String(message.data.message ?? '')),
+                expiresAt: frame.time + seconds
+              }
+            }
           }
           // TE_EXPLOSION (3) is additive unless flag 2 (TE_EXPLFLAG_NOADDITIVE); TE_SMOKE (5) is not.
           if (message.type === SVC.TEMPENTITY && (message.data.type === 3 || message.data.type === 5) && message.data.position) {

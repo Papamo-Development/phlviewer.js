@@ -1,3 +1,4 @@
+import { parseRoundMvp, type RoundMvp } from './announcement.ts'
 import { Reader } from '../Reader.ts'
 import { Replay, ReplayStream } from '../Replay/Replay.ts'
 import { ReplayFrameCursor } from '../Replay/ReplayFrameCursor.ts'
@@ -107,6 +108,10 @@ export type ReplayFrameSample = {
   /** The weapon events behind `shooters`. */
   shots: ReplayShot[]
   deathNotices: ReplayState['deathNotices']
+  /** The game's message in the middle of the screen, such as "Terrorists Win!"; null when there is none. */
+  announcement: ReplayState['hudMessages'][number] | null
+  /** The round's winner and MVP while the server's message is up. */
+  roundMvp: (RoundMvp & { expiresAt: number }) | null
   hud: {
     /** Health by player index; players with no message yet are missing. */
     health: Record<number, number>
@@ -124,6 +129,14 @@ export type ReplayFrameSample = {
 export const viewPitchFromEntity = (networkPitch: number): number => {
   const wrapped = ((((networkPitch + 180) % 360) + 360) % 360) - 180
   return Math.max(-89, Math.min(89, wrapped * -3))
+}
+
+const roundMvpAt = (texts: ReplayState['hudTexts'], time: number): ReplayFrameSample['roundMvp'] => {
+  for (const { text, expiresAt } of Object.values(texts)) {
+    const mvp = expiresAt > time ? parseRoundMvp(text) : null
+    if (mvp) return { ...mvp, expiresAt }
+  }
+  return null
 }
 
 export const eyeHeight = (entity: any): number =>
@@ -470,6 +483,8 @@ export class ReplaySession {
       shooters: [...shooters],
       shots,
       deathNotices: state.deathNotices.filter((notice) => notice.expiresAt >= time),
+      roundMvp: roundMvpAt(state.hudTexts, time),
+      announcement: state.hudMessages.find((message) => message.expiresAt > time) ?? null,
       hud: {
         health: { ...state.hud.health },
         scores: { ...state.hud.scores },

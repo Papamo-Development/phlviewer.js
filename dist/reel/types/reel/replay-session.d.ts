@@ -1,3 +1,4 @@
+import { type RoundMvp } from './announcement.ts';
 import type { ReplayState, WorldEffect } from '../Replay/ReplayState.ts';
 import type { EntityTransform } from '../Replay/EntityTransform.ts';
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts';
@@ -86,6 +87,12 @@ export type ReplayFrameSample = {
     /** The weapon events behind `shooters`. */
     shots: ReplayShot[];
     deathNotices: ReplayState['deathNotices'];
+    /** The game's message in the middle of the screen, such as "Terrorists Win!"; null when there is none. */
+    announcement: ReplayState['hudMessages'][number] | null;
+    /** The round's winner and MVP while the server's message is up. */
+    roundMvp: (RoundMvp & {
+        expiresAt: number;
+    }) | null;
     hud: {
         /** Health by player index; players with no message yet are missing. */
         health: Record<number, number>;

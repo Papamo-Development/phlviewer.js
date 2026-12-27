@@ -1,3 +1,4 @@
+import type { RoundMvp } from './announcement.ts'
 import type { HighlightTag } from './highlight-picker.ts'
 
 /**
@@ -30,6 +31,10 @@ export type ReelText = {
   sectionTooltip: (length: string, atLimit: boolean) => string
   shiftClickAdjacent: string
   sectionTooLong: (length: string) => string
+  /** The game's own message, such as `#CTs_Win`, in the page's language; null keeps the English text. */
+  announcement?: (token: string) => string | null
+  /** The lines of the round's MVP message in the page's language; the server's English when not given. */
+  roundMvp?: (mvp: RoundMvp) => string[]
 }
 
 const TAGS: Record<HighlightTag, string> = {

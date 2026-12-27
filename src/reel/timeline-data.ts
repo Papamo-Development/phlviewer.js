@@ -4,7 +4,7 @@ import { englishReelText, type ReelText } from './text.ts'
 export type TimelineRound = {
   /** The parser's round number. */
   round: number
-  /** Round number as players count it: warmup and restart stubs left out. */
+  /** Round number as players count it: the score's, or else counted with warmup and restart stubs left out. */
   label: number
   start: number
   /** When the next round begins: a decided round plays on until the restart. */
@@ -64,24 +64,47 @@ const restartTime = (rounds: HighlightInput['rounds'], index: number, length: nu
 }
 
 /**
- * Real rounds and their numbers as players count them. Restarts and warmup
- * leave short rounds with no winner; those get no number.
+ * True for the round a match starts with at 0-0: the last one before the score
+ * moves. The rounds before it were a warmup, or a game that was restarted.
+ */
+const opensMatch = (rounds: ReadonlyArray<{ played?: number }>, index: number): boolean =>
+  rounds[index].played === 0 && rounds[index + 1]?.played !== 0
+
+/** When the match on at a demo time started, so kills from a warmup or a restarted game are left out. */
+export const matchStart = (input: HighlightInput, time: number): number => {
+  const rounds = realRounds(input)
+  let start = 0
+  rounds.forEach((round, index) => {
+    if (round.startTime <= time && opensMatch(rounds, index)) start = round.startTime
+  })
+  return start
+}
+
+/** Restarts and warmup leave short rounds with no winner and no kills; those are not rounds to players. */
+const realRounds = (input: HighlightInput): HighlightInput['rounds'] => {
+  const killRounds = new Set(input.kills.map((kill) => kill.round))
+  return input.rounds.filter(
+    (round) => round.winner !== null || killRounds.has(round.round) || round.endTime - round.startTime >= STUB_ROUND
+  )
+}
+
+/**
+ * Real rounds and their numbers as players count them. With a score in the
+ * demo the number follows it, so it starts over when the score does.
  */
 export const countRounds = (input: HighlightInput, length = Number.POSITIVE_INFINITY): TimelineRound[] => {
-  const killRounds = new Set(input.kills.map((kill) => kill.round))
+  const rounds = realRounds(input)
   let label = 0
-  return input.rounds
-    .map((round, index) => ({ ...round, restart: restartTime(input.rounds, index, length) }))
-    .filter(
-      (round) => round.winner !== null || killRounds.has(round.round) || round.endTime - round.startTime >= STUB_ROUND
-    )
-    .map((round) => ({
+  return rounds.map((round, index) => {
+    label = round.played || opensMatch(rounds, index) ? (round.played ?? 0) + 1 : label + 1
+    return {
       round: round.round,
-      label: ++label,
+      label,
       start: round.startTime,
-      end: round.restart,
+      end: restartTime(input.rounds, input.rounds.indexOf(round), length),
       winner: round.winner
-    }))
+    }
+  })
 }
 
 /**

@@ -1,12 +1,31 @@
 import type {
   ExtractedMatchEvents,
   MatchEvent,
-  MatchTeam
+  MatchTeam,
+  ScoreSample
 } from '../Replay/MatchEvents.ts'
 import { seatChanges } from './player-seat.ts'
 import type { HighlightInput, HighlightRound, HighlightTeam } from './highlight-picker.ts'
 
 const asTeam = (team: MatchTeam): HighlightTeam | null => team ?? null
+
+/** The win is sent with the round's end; the score up to this long before it is the one the round was played at. */
+const WIN_MARGIN = 0.5
+
+/**
+ * Rounds won by either team before a round, from the score the server sent. It
+ * is read near the round's end: a match going live resets the score seconds
+ * into its first round, and a side switch can show 0-0 for a moment.
+ */
+const roundsPlayed = (scores: readonly ScoreSample[], start: number, end: number): number => {
+  const until = Math.max(start, end - WIN_MARGIN)
+  let played = 0
+  for (const sample of scores) {
+    if (sample.time > until) break
+    played = sample.ct + sample.terrorist
+  }
+  return played
+}
 
 /**
  * Turns the parser's match events into highlight input. Round sizes come from
@@ -50,6 +69,10 @@ export const toHighlightInput = (
     }
   }
   if (open) rounds.push(open)
+  const scores = extracted.scores ?? []
+  if (scores.some((sample) => sample.ct + sample.terrorist > 0)) {
+    for (const round of rounds) round.played = roundsPlayed(scores, round.startTime, round.endTime)
+  }
 
   const kills = events.flatMap((event) =>
     event.type === 'kill'
