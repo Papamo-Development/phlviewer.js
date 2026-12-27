@@ -40,7 +40,8 @@ const SAMPLE_STEP = 1 / 60
 export const collectAudioCues = (
   session: ReplaySession,
   clips: ClipSpan[],
-  followed: number,
+  /** The entity index of the followed player at a demo time. */
+  followedAt: (time: number) => number,
   sentences: ReadonlyMap<string, string>
 ): AudioCue[] => {
   const cues: AudioCue[] = []
@@ -55,6 +56,7 @@ export const collectAudioCues = (
 
     for (let time = from; time <= clip.endTime + 1e-6; time += SAMPLE_STEP) {
       const sample: ReplayFrameSample = session.sample(time)
+      const followed = followedAt(time)
       const me = sample.players.find((player) => player.entityIndex === followed)
       if (me) {
         const [x, y, z] = me.transform.origin

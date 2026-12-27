@@ -3,6 +3,7 @@ import type {
   MatchEvent,
   MatchTeam
 } from '../Replay/MatchEvents.ts'
+import { seatChanges } from './player-seat.ts'
 import type { HighlightInput, HighlightRound, HighlightTeam } from './highlight-picker.ts'
 
 const asTeam = (team: MatchTeam): HighlightTeam | null => team ?? null
@@ -17,7 +18,8 @@ export const toHighlightInput = (
   replayLength: number
 ): HighlightInput => {
   const events = [...extracted.events].sort((a, b) => a.time - b.time)
-  const sides = new Map<string, HighlightTeam | null>()
+  // By slot: a player and the stand-in for them can both be there for a moment.
+  const sides = new Map<number, HighlightTeam | null>()
   const rounds: HighlightRound[] = []
   let open: HighlightRound | null = null
 
@@ -28,7 +30,7 @@ export const toHighlightInput = (
   }
 
   for (const event of events as MatchEvent[]) {
-    if (event.type === 'player-update') sides.set(event.player, asTeam(event.team))
+    if (event.type === 'player-update') sides.set(event.slot, asTeam(event.team))
     else if (event.type === 'round-start') {
       if (open) rounds.push({ ...open, endTime: event.time })
       open = {
@@ -43,8 +45,8 @@ export const toHighlightInput = (
       open = null
     } else if (event.type === 'kill' && event.victim) {
       // A death proves which side the victim played in this round.
-      if (event.victimTeam) sides.set(event.victim, event.victimTeam)
-      if (event.killer && event.killerTeam) sides.set(event.killer, event.killerTeam)
+      if (event.victimTeam) sides.set(event.victimSlot, event.victimTeam)
+      if (event.killer && event.killerTeam) sides.set(event.killerSlot, event.killerTeam)
     }
   }
   if (open) rounds.push(open)
@@ -80,28 +82,45 @@ export const toHighlightInput = (
 const currentNames = (extracted: ExtractedMatchEvents): Map<string, string> => {
   const names = new Map<string, string>()
   for (const event of extracted.events) {
-    if (event.type === 'player-update' && event.name) names.set(event.player, event.name)
+    if (event.type !== 'player-update' || !event.name) continue
+    // A stand-in bot's name is only the player's when they never had one of their own.
+    const known = names.get(event.player)
+    if (STAND_IN_NAME.test(event.name) && known && !STAND_IN_NAME.test(known)) continue
+    names.set(event.player, event.name)
   }
   return names
 }
 
+const STAND_IN_NAME = / \[sub\]$|^16C_(?:SUB|FILLER)_\d+$/
+/** What the server calls a bot in the moment before it gives it a name. */
+const UNNAMED_BOT = /^16C_(?:SUB|FILLER)_\d+$/
+/** A bot that kept such a name for this many seconds did play. */
+const UNNAMED_BOT_TIME = 30
+
 /**
- * The team each player was last on. A player's `teams` lists each team once in
- * order of first use, so its last entry is wrong for someone the server moved
- * to the other team and back while it set the match up.
+ * The team each player was on at a demo time, or first joined after it. A
+ * player's `teams` lists each team once in order of first use, so its last
+ * entry is wrong for someone the server moved to the other team and back
+ * while it set the match up.
  */
-const currentTeams = (extracted: ExtractedMatchEvents): Map<string, 'ct' | 'terrorist'> => {
+const teamsAt = (extracted: ExtractedMatchEvents, time: number): Map<string, 'ct' | 'terrorist'> => {
   const teams = new Map<string, 'ct' | 'terrorist'>()
   for (const event of extracted.events) {
-    if (event.type === 'player-update' && event.team) teams.set(event.player, event.team)
+    if (event.type !== 'player-update' || !event.team) continue
+    if (event.time <= time || !teams.has(event.player)) teams.set(event.player, event.team)
   }
   return teams
 }
+
+/** The reference a player goes by now, for one they had before they were recognised. */
+export const currentRef = (extracted: ExtractedMatchEvents, ref: string): string =>
+  extracted.players.find((player) => player.ref === ref || player.aliases?.includes(ref))?.ref ?? ref
 
 export const describePlayer = (
   extracted: ExtractedMatchEvents,
   ref: string
 ): { name: string; slot: number | null } => {
+  ref = currentRef(extracted, ref)
   const player = extracted.players.find((candidate) => candidate.ref === ref)
   return {
     name: currentNames(extracted).get(ref) ?? player?.names[player.names.length - 1] ?? ref,
@@ -123,12 +142,26 @@ export type ReelRosterPlayer = {
   bot: boolean
 }
 
-/** Everyone who held a player slot with a name, in roster order. */
-export const reelRoster = (extracted: ExtractedMatchEvents): ReelRosterPlayer[] => {
+/** A bot that left, or joined its player's record, before the server named it. */
+const neverNamed = (extracted: ExtractedMatchEvents, ref: string, names: readonly string[]): boolean => {
+  if (!names.every((name) => !name || UNNAMED_BOT.test(name))) return false
+  let held = 0
+  let since: number | null = null
+  for (const change of seatChanges(extracted, ref)) {
+    if (since !== null) held += change.time - since
+    since = change.slot === null ? null : change.time
+  }
+  const end = extracted.events[extracted.events.length - 1]?.time ?? 0
+  if (since !== null) held += end - since
+  return held < UNNAMED_BOT_TIME
+}
+
+/** Everyone who held a player slot with a name, in roster order, on their team at `time` (the end when not given). */
+export const reelRoster = (extracted: ExtractedMatchEvents, time = Number.POSITIVE_INFINITY): ReelRosterPlayer[] => {
   const current = currentNames(extracted)
-  const teams = currentTeams(extracted)
+  const teams = teamsAt(extracted, time)
   return extracted.players
-    .filter((player) => player.slots.length > 0 && player.names.some((name) => name))
+    .filter((player) => player.slots.length > 0 && player.names.some((name) => name) && !neverNamed(extracted, player.ref, player.names))
     .map((player) => {
       const names = player.names.filter((name) => name)
       const name = current.get(player.ref) ?? names[names.length - 1]

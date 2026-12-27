@@ -8,6 +8,8 @@ import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts'
 import { resolveWeaponEventEntityIndex } from '../Replay/WeaponEffects.ts'
 import { getSpectatorEyeHeight } from '../PlayerView.ts'
 import { playerModelName, playerModelPath } from './assets.ts'
+import { teamOfModel } from './effect-rules.ts'
+import { heldModelOf, likelyWeapon, skinHeldModels, type SlotShot } from './held-weapon.ts'
 
 
 type ParsedReplay = {
@@ -16,6 +18,8 @@ type ParsedReplay = {
   deltaDecoders: any
   customMessages: any[]
   matchEvents: ExtractedMatchEvents
+  /** Every weapon event so far; a live demo's list grows. */
+  weaponEvents: { time: number; weapon: string; shooter: number | null }[]
 }
 
 export type ReplayPlayerFrame = {
@@ -221,6 +225,57 @@ export class ReplaySession {
     return null
   }
 
+  private shotsBySlot = new Map<number, SlotShot[]>()
+  private shotsRead = 0
+  private skins: { resources: unknown; models: Map<string, string[]> } | null = null
+
+  /**
+   * The weapon model of a player whose gun the recording left out. A snapshot
+   * holds at most 256 entities, so on a map with many props the entity that
+   * carries a skin does not fit; the player's pose and shots still tell.
+   */
+  private missingModel(slot: number, entity: any, time: number, model: string): string | null {
+    const events = this.parsed.weaponEvents
+    for (; this.shotsRead < events.length; this.shotsRead++) {
+      const { time: shotTime, weapon, shooter } = events[this.shotsRead]
+      if (shooter === null || !weapon) continue
+      const shots = this.shotsBySlot.get(shooter) ?? []
+      shots.push({ time: shotTime, weapon })
+      this.shotsBySlot.set(shooter, shots)
+    }
+    if (this.skins?.resources !== this.resources) {
+      this.skins = { resources: this.resources, models: skinHeldModels(this.modelNames) }
+    }
+    const skins = this.skins!.models
+    const weapon = likelyWeapon({
+      sequence: Number(entity.sequence),
+      time,
+      shots: this.shotsBySlot.get(slot) ?? [],
+      deaths: this.deathsOf(slot),
+      skinned: new Set(skins.keys()),
+      team: teamOfModel(model)
+    })
+    // A flinch shows no weapon: the player still has the one from just before.
+    if (weapon === null) return this.lastMissing.get(slot) ?? null
+    const held = heldModelOf(weapon, skins)
+    this.lastMissing.set(slot, held)
+    return held
+  }
+
+  private readonly lastMissing = new Map<number, string>()
+  private deaths: { of: ExtractedMatchEvents; bySlot: Map<number, number[]> } | null = null
+
+  private deathsOf(slot: number): readonly number[] {
+    if (this.deaths?.of !== this.matchEvents) {
+      const bySlot = new Map<number, number[]>()
+      for (const event of this.matchEvents.events) {
+        if (event.type === 'kill') bySlot.set(event.victimSlot, [...(bySlot.get(event.victimSlot) ?? []), event.time])
+      }
+      this.deaths = { of: this.matchEvents, bySlot }
+    }
+    return this.deaths!.bySlot.get(slot) ?? []
+  }
+
   private get resources(): any {
     return this.parsed.maps[this.mapIndex].resources
   }
@@ -307,6 +362,7 @@ export class ReplaySession {
       })
     }
     this.mapIndex = mapIndex
+    this.lastMissing.clear()
     const chunk = maps[mapIndex].chunks[chunkIndex]
     const state: ReplayState = chunk.state.clone()
     const reader: Reader = chunk.reader
@@ -369,19 +425,20 @@ export class ReplaySession {
       // A server that draws weapon skins itself gives the player an empty
       // weapon model and hangs the skin's model on an entity that follows
       // them; that entity then says what the player holds.
-      if (weaponModel && EMPTY_WEAPON_MODEL.test(weaponModel)) {
-        // Without one in view the weapon is unknown, not an empty model.
-        weaponModel = this.carriedModel(state, index)
-      }
       const entityModel = String(
         this.resources.models.find((model: any) => model.index === entity.modelindex)?.name ?? ''
       ).replace(/\\/g, '/').toLowerCase()
       const bodyModel = /^models\/.+\.mdl$/.test(entityModel) ? entityModel : null
       const infoModel = String(info.model ?? '').toLowerCase()
+      const model = infoModel || (bodyModel ? playerModelName(bodyModel) : '')
+      if (weaponModel && EMPTY_WEAPON_MODEL.test(weaponModel)) {
+        weaponModel = this.carriedModel(state, index) ??
+          (entity.solid !== 0 ? this.missingModel(index, entity, time, model) : null)
+      }
       players.push({
         entityIndex: index,
         name: String(info.name ?? ''),
-        model: infoModel || (bodyModel ? playerModelName(bodyModel) : ''),
+        model,
         modelPath: bodyModel ?? (infoModel ? playerModelPath(infoModel) : null),
         transform,
         entity,

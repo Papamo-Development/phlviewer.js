@@ -27,7 +27,9 @@ export type ClipSpan = {
  * demo's sounds and the weapon events into cues heard from the followed
  * player's position. Leaves the session at the last clip's end.
  */
-export declare const collectAudioCues: (session: ReplaySession, clips: ClipSpan[], followed: number, sentences: ReadonlyMap<string, string>) => AudioCue[];
+export declare const collectAudioCues: (session: ReplaySession, clips: ClipSpan[], 
+/** The entity index of the followed player at a demo time. */
+followedAt: (time: number) => number, sentences: ReadonlyMap<string, string>) => AudioCue[];
 /**
  * Mixes cues into one stereo buffer with an OfflineAudioContext, so preview
  * and export hear the same thing. Each clip goes through its own gain with a

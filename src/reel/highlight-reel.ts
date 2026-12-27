@@ -1,6 +1,7 @@
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny'
 import { ReplaySession } from './replay-session.ts'
-import { type ReelRosterPlayer, defaultReelPlayer, describePlayer, reelRoster, toHighlightInput } from './replay-events.ts'
+import { type ReelRosterPlayer, currentRef, defaultReelPlayer, describePlayer, reelRoster, toHighlightInput } from './replay-events.ts'
+import { seatAt, seatChanges, type SeatChange } from './player-seat.ts'
 import {
   findHighlightCandidates,
   pickMatchMvp,
@@ -173,15 +174,39 @@ export class HighlightReel {
   private readonly scene: ReelScene
   private readonly glCanvas: HTMLCanvasElement
   private readonly context: CanvasRenderingContext2D
+  /** The followed player's slot at the moment on screen. */
   private followed: number
+  private seats: SeatChange[] = []
   private readonly watermark: string
   private currentClip = -1
   private cameraView: ReelCamera = 'first'
   private lastDemoTime = 0
 
-  /** Everyone in the demo this reel could follow instead, for a player list. */
+  /** Everyone in the demo this reel could follow instead, for a player list, on their team at the moment on screen. */
   get roster(): ReelRosterPlayer[] {
-    return reelRoster(this.session.matchEvents)
+    return reelRoster(this.session.matchEvents, this.lastDemoTime)
+  }
+
+  /** The followed player's slot at a demo time: it changes when they reconnect or a stand-in takes over. */
+  private slotAt(demoTime: number): number {
+    return seatAt(this.seats, demoTime) ?? this.followed
+  }
+
+  /** Moves to the slot the followed player holds at a demo time. */
+  private takeSeat(demoTime: number): void {
+    const slot = this.slotAt(demoTime)
+    if (slot === this.followed) return
+    this.followed = slot
+    this.lastHealth = null
+    this.bindServerHud()
+  }
+
+  /** Points the server's money and armor at the followed player's slot. */
+  private bindServerHud(): void {
+    if (!this.refollow) return
+    this.hudOverrides = this.refollow.serverHud
+      ? serverHudOverrides(this.refollow.serverHud, this.session.matchEvents.clock ?? [], this.followed)
+      : null
   }
 
   private constructor(init: {
@@ -215,6 +240,7 @@ export class HighlightReel {
     this.player = init.player
     this.playerName = init.playerName
     this.followed = init.followed
+    this.seats = seatChanges(init.session.matchEvents, init.player)
     this.missingTextures = init.missingTextures
     this.missingMap = init.missingMap
     this.killIcons = init.killIcons
@@ -237,7 +263,7 @@ export class HighlightReel {
     // one from a bot, and has no highlights, so pages start in the whole match.
     const roster = reelRoster(session.matchEvents)
     const player =
-      options.player ??
+      (options.player ? currentRef(session.matchEvents, options.player) : undefined) ??
       options.pickPlayer?.(roster) ??
       pickMatchMvp(candidates) ??
       defaultReelPlayer(roster)
@@ -337,7 +363,7 @@ export class HighlightReel {
     // The extra second past the end keeps the clip fade out of the buffer.
     const span = { reelStart: 0, startTime: start, endTime: end + 1 }
     const resume = this.lastDemoTime
-    const cues = collectAudioCues(this.session, [span], this.followed, sentences)
+    const cues = collectAudioCues(this.session, [span], (time) => this.slotAt(time), sentences)
     // Collecting moved the session; put it back where drawing left it.
     this.session.seek(resume)
     if (!cues.length) return null
@@ -387,6 +413,7 @@ export class HighlightReel {
    */
   follow(player: string): void {
     if (!this.refollow) throw new Error('This reel cannot switch players.')
+    player = currentRef(this.session.matchEvents, player)
     const { name, slot } = describePlayer(this.session.matchEvents, player)
     if (slot === null) throw new Error('The player is missing from the demo roster.')
     let reelStart = 0
@@ -398,10 +425,9 @@ export class HighlightReel {
     this.clipsLength = reelStart
     this.player = player
     this.playerName = name
-    this.followed = slot
-    this.hudOverrides = this.refollow.serverHud
-      ? serverHudOverrides(this.refollow.serverHud, this.session.matchEvents.clock ?? [], slot)
-      : null
+    this.seats = seatChanges(this.session.matchEvents, player)
+    this.followed = seatAt(this.seats, this.lastDemoTime) ?? slot
+    this.bindServerHud()
     this.ammo = new AmmoEstimator()
     this.damageHits = []
     this.lastHealth = null
@@ -430,11 +456,12 @@ export class HighlightReel {
     this.highlightInput = toHighlightInput(this.session.matchEvents, this.session.length)
     this.roundStarts = new Map(this.highlightInput.rounds.map((round) => [round.round, round.startTime]))
     this.roundLabels = new Map(countRounds(this.highlightInput).map((round) => [round.round, round.label]))
+    // Someone who was recognised meanwhile goes by another reference now.
+    this.player = currentRef(this.session.matchEvents, this.player)
+    this.seats = seatChanges(this.session.matchEvents, this.player)
     if (!this.refollow) return
     if (serverHud !== undefined) this.refollow.serverHud = serverHud
-    this.hudOverrides = this.refollow.serverHud
-      ? serverHudOverrides(this.refollow.serverHud, this.session.matchEvents.clock ?? [], this.followed)
-      : null
+    this.bindServerHud()
   }
 
   /** Assists of every player at a demo time, from the server log; null when it has none. */
@@ -493,7 +520,7 @@ export class HighlightReel {
     if (!this.audioBuffer) {
       this.audioBuffer = (async () => {
         const sentences = await this.sentences()
-        const cues = collectAudioCues(this.session, this.clips, this.followed, sentences)
+        const cues = collectAudioCues(this.session, this.clips, (time) => this.slotAt(time), sentences)
         // Collecting moved the session; the next draw seeks again.
         this.currentClip = -1
         if (!cues.length) return null
@@ -634,6 +661,7 @@ export class HighlightReel {
 
   private async render(demoTime: number, key: number, segmentStart: number, roundNumber: number): Promise<void> {
     const index = key
+    this.takeSeat(demoTime)
     const clip = key >= 0 ? this.clips[key] : null
     if (key !== this.currentClip || demoTime < this.lastDemoTime) {
       const warmStart = Math.max(0, Math.min(segmentStart, demoTime) - WARM_UP)
@@ -724,11 +752,8 @@ export class HighlightReel {
     const sinceAlive = demoTime - this.followedAliveAt
     if (sinceAlive >= 0 && sinceAlive < DEATH_VIEW_TIME) return this.followed
     if (this.standIn !== null && alive(this.standIn)) return this.standIn
-    this.followedTeam ??= { player: this.player, team: reelRoster(this.session.matchEvents).find((entry) => entry.ref === this.player)?.team ?? null }
-    if (this.followedTeam.player !== this.player) {
-      this.followedTeam = { player: this.player, team: reelRoster(this.session.matchEvents).find((entry) => entry.ref === this.player)?.team ?? null }
-    }
-    const team = this.followedTeam.team
+    // Asked only when a new pair of eyes is needed, so the side is the one of this half.
+    const team = reelRoster(this.session.matchEvents, demoTime).find((entry) => entry.ref === this.player)?.team ?? null
     const living = sample.players.filter((player) => player.alive && player.entityIndex !== this.followed)
     const choice = living.find((player) => team !== null && teamOfModel(player.model) === team) ?? living[0]
     this.standIn = choice?.entityIndex ?? null
@@ -737,7 +762,6 @@ export class HighlightReel {
 
   private followedAliveAt = Number.NEGATIVE_INFINITY
   private standIn: number | null = null
-  private followedTeam: { player: string; team: 'ct' | 'terrorist' | null } | null = null
 
   private spectatorData(sample: ReplayFrameSample, demoTime: number, roundNumber: number, eyes: number): SpectatorHudData {
     // Who holds each slot comes from the match record, so players who are dead

@@ -151,6 +151,18 @@ export declare class ReplaySession {
     get modelNames(): string[];
     /** The model of an entity attached to `player`, when it is a weapon model. The demo does not always carry the entity's move type, so the attachment alone decides. */
     private carriedModel;
+    private shotsBySlot;
+    private shotsRead;
+    private skins;
+    /**
+     * The weapon model of a player whose gun the recording left out. A snapshot
+     * holds at most 256 entities, so on a map with many props the entity that
+     * carries a skin does not fit; the player's pose and shots still tell.
+     */
+    private missingModel;
+    private readonly lastMissing;
+    private deaths;
+    private deathsOf;
     private get resources();
     private decode;
     /**

@@ -117,6 +117,8 @@ export declare class ReplayState {
     private handleBoltActionShot;
     /** A smoke grenade going off: the client builds the cloud from this event alone. */
     private noteSmokeGrenade;
+    /** When an event happened, its weapon (`ak47` for `events/ak47.sc`) and the entity that fired. */
+    private describeShot;
     private handleWeaponEvent;
     feedFrame(frame: any, modelResources?: any[], soundResources?: any[], eventResources?: any[]): void;
     clone(): ReplayState;

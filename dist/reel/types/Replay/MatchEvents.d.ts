@@ -7,6 +7,8 @@ export type MatchPlayer = {
     names: string[];
     models: string[];
     teams: Exclude<MatchTeam, null>[];
+    /** Other references that turned out to be this player, such as a stand-in bot's. */
+    aliases?: string[];
 };
 type MatchEventBase = {
     time: number;
@@ -81,6 +83,8 @@ export declare class MatchEventExtractor {
     private players;
     private slots;
     private fallbackPlayer;
+    /** The team the server last named for each slot. */
+    private slotTeams;
     /** A reconnect's new reference, mapped to the player it continues. */
     private returned;
     private mapIndex;
@@ -95,6 +99,17 @@ export declare class MatchEventExtractor {
     private previousClock;
     observe(frame: any, replayPlayers: any[], mapIndex: number, mapName: string): void;
     finish(): ExtractedMatchEvents;
+    /**
+     * References that belong to one player, each mapped to the one to keep. The
+     * server adds its bots under a temporary name and names them after, and adds
+     * them again when the warmup ends, so who a reference is shows only in the
+     * name it settled on. Records under one name are one player unless they
+     * played at the same time. A stand-in bot ("name [sub]") is the player whose
+     * place it keeps, even while both are on the server for a moment.
+     */
+    private samePlayers;
+    /** The team of a player slot: what the server said, or else what the player's model shows. */
+    private teamOf;
     private noteClock;
     private startMap;
     private startRound;

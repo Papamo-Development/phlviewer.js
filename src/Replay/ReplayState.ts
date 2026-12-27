@@ -303,15 +303,20 @@ export class ReplayState {
     if (origin.every(Number.isFinite)) this.effects.push({ kind: 'smoke-grenade', time, position: origin })
   }
 
-  private handleWeaponEvent(event: any, time: number, modelResources: any[], eventResources: any[]) {
+  /** When an event happened, its weapon (`ak47` for `events/ak47.sc`) and the entity that fired. */
+  private describeShot(event: any, time: number, eventResources: any[]): { time: number; weapon: string; shooter: number | null } {
     const resourceName = eventResources.find((resource: any) => resource.index === event.index)?.name ?? ''
     const weapon = resourceName
       .replace(/\\/g, '/')
       .match(/events\/([^/]+)\.sc$/i)?.[1]
       ?.toLowerCase() ?? ''
-    const entityIndex = resolveWeaponEventEntityIndex(event, this.entities)
-    if (entityIndex === null) return
-    this.handleBoltActionShot(entityIndex, weapon, time, modelResources)
+    return { time, weapon, shooter: resolveWeaponEventEntityIndex(event, this.entities) }
+  }
+
+  private handleWeaponEvent(event: any, time: number, modelResources: any[], eventResources: any[]) {
+    const { weapon, shooter } = this.describeShot(event, time, eventResources)
+    if (shooter === null) return
+    this.handleBoltActionShot(shooter, weapon, time, modelResources)
   }
 
   feedFrame(
@@ -545,7 +550,11 @@ export class ReplayState {
             for (const event of message.data.events) {
               this.noteSmokeGrenade(event, frame.time, eventResources)
               this.handleWeaponEvent(event, frame.time, modelResources, eventResources)
-              this.weaponEvents.push({ ...JSON.parse(JSON.stringify(event)), tick: frame.tick })
+              this.weaponEvents.push({
+                ...JSON.parse(JSON.stringify(event)),
+                tick: frame.tick,
+                ...this.describeShot(event, frame.time, eventResources)
+              })
             }
           } else if (message.type === SVC.EVENT_RELIABLE) {
             const event = {
@@ -555,7 +564,7 @@ export class ReplayState {
               tick: frame.tick
             }
             this.handleWeaponEvent(event, frame.time, modelResources, eventResources)
-            this.weaponEvents.push(event)
+            this.weaponEvents.push({ ...event, ...this.describeShot(event, frame.time, eventResources) })
           }
           if (message.type === SVC.UPDATEUSERINFO) {
             const fields = decodeUtf8Bytes(message.data.clientUserInfo).split('\\')

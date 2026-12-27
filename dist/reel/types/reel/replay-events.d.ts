@@ -6,6 +6,8 @@ import type { HighlightInput } from './highlight-picker.ts';
  * unassigned players are not counted.
  */
 export declare const toHighlightInput: (extracted: ExtractedMatchEvents, replayLength: number) => HighlightInput;
+/** The reference a player goes by now, for one they had before they were recognised. */
+export declare const currentRef: (extracted: ExtractedMatchEvents, ref: string) => string;
 export declare const describePlayer: (extracted: ExtractedMatchEvents, ref: string) => {
     name: string;
     slot: number | null;
@@ -23,8 +25,8 @@ export type ReelRosterPlayer = {
     /** Named like a stock bot ("BOT ..."); servers that give bots plain names are not detected. */
     bot: boolean;
 };
-/** Everyone who held a player slot with a name, in roster order. */
-export declare const reelRoster: (extracted: ExtractedMatchEvents) => ReelRosterPlayer[];
+/** Everyone who held a player slot with a name, in roster order, on their team at `time` (the end when not given). */
+export declare const reelRoster: (extracted: ExtractedMatchEvents, time?: number) => ReelRosterPlayer[];
 /**
  * Who to follow when nobody was asked for and the match has no MVP: a player
  * with a Steam identity, then anyone not named like a bot, then anyone.

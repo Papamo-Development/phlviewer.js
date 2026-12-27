@@ -17,6 +17,7 @@ export declare class Replay {
         customMessages: any;
         highlights: import("./Highlights").ReplayHighlights;
         matchEvents: import("./MatchEvents").ExtractedMatchEvents;
+        weaponEvents: any[];
         moments: import("./Moments").DemoMoment[];
         header: {
             demoProtocol: number;

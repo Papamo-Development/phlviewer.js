@@ -818,6 +818,7 @@ export class Replay {
       customMessages,
       highlights: highlightAnalyzer.finish(directories[1].time),
       matchEvents,
+      weaponEvents: state.weaponEvents,
       moments: buildDemoMoments(matchEvents),
       header
     }
@@ -919,6 +920,7 @@ export class ReplayStream {
       customMessages: [],
       highlights: new HighlightAnalyzer().finish(0),
       matchEvents: this.events.finish(),
+      weaponEvents: this.state.weaponEvents,
       moments: [],
       header: null
     }

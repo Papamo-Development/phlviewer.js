@@ -111,13 +111,21 @@ export declare class HighlightReel {
     private readonly scene;
     private readonly glCanvas;
     private readonly context;
+    /** The followed player's slot at the moment on screen. */
     private followed;
+    private seats;
     private readonly watermark;
     private currentClip;
     private cameraView;
     private lastDemoTime;
-    /** Everyone in the demo this reel could follow instead, for a player list. */
+    /** Everyone in the demo this reel could follow instead, for a player list, on their team at the moment on screen. */
     get roster(): ReelRosterPlayer[];
+    /** The followed player's slot at a demo time: it changes when they reconnect or a stand-in takes over. */
+    private slotAt;
+    /** Moves to the slot the followed player holds at a demo time. */
+    private takeSeat;
+    /** Points the server's money and armor at the followed player's slot. */
+    private bindServerHud;
     private constructor();
     static create(options: HighlightReelOptions): Promise<HighlightReel>;
     /**
@@ -243,7 +251,6 @@ export declare class HighlightReel {
     private eyes;
     private followedAliveAt;
     private standIn;
-    private followedTeam;
     private spectatorData;
     /**
      * Renders every frame at a fixed rate and encodes H.264 into an MP4 with

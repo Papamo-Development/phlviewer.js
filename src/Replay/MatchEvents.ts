@@ -8,6 +8,8 @@ export type MatchPlayer = {
   names: string[]
   models: string[]
   teams: Exclude<MatchTeam, null>[]
+  /** Other references that turned out to be this player, such as a stand-in bot's. */
+  aliases?: string[]
 }
 
 type MatchEventBase = {
@@ -139,6 +141,13 @@ const teamForModel = (model = ''): MatchTeam => {
   return null
 }
 
+const TEAM_NAMES: Record<string, MatchTeam> = { CT: 'ct', TERRORIST: 'terrorist' }
+
+/** A bot the server puts in an absent player's place, before and after it gets their name. */
+const STAND_IN_NAME = /(?: \[sub\]|^16C_SUB_\d+)$/
+/** The server cuts a name to this many characters before it adds " [sub]". */
+const STAND_IN_NAME_LENGTH = 24
+
 const positiveInteger = (value: unknown) => {
   const number = Number(value)
   return Number.isInteger(number) && number > 0 ? number : null
@@ -163,6 +172,8 @@ export class MatchEventExtractor {
   private players = new Map<string, MatchPlayer>()
   private slots = new Map<number, { ref: string; signature: string }>()
   private fallbackPlayer = 0
+  /** The team the server last named for each slot. */
+  private slotTeams = new Map<number, MatchTeam>()
   /** A reconnect's new reference, mapped to the player it continues. */
   private returned = new Map<string, string>()
   private mapIndex = -1
@@ -212,6 +223,12 @@ export class MatchEventExtractor {
         continue
       }
 
+      if (name === 'TeamInfo' && payload && payload.length >= 2) {
+        this.slotTeams.set(payload[0], TEAM_NAMES[readCString(payload, 1)] ?? null)
+        this.synchronizePlayers(frame, replayPlayers)
+        continue
+      }
+
       if (name === 'ResetHUD' && this.pendingRound) {
         this.startRound(frame)
         continue
@@ -257,19 +274,119 @@ export class MatchEventExtractor {
   finish(): ExtractedMatchEvents {
     const warnings = []
     if (this.deathMessageCount === 0) warnings.push('No player death messages were found in the demo.')
+    const same = this.samePlayers()
+    const players = new Map<string, MatchPlayer>()
+    // A player's own record first, so its names and slots lead the merged one.
+    const records = [...this.players.values()].sort((a, b) => Number(same.has(a.ref)) - Number(same.has(b.ref)))
+    for (const record of records) {
+      const ref = same.get(record.ref) ?? record.ref
+      const player = players.get(ref)
+      if (!player) {
+        players.set(ref, {
+          ...record,
+          userIds: [...record.userIds],
+          slots: [...record.slots],
+          names: [...record.names],
+          models: [...record.models],
+          teams: [...record.teams],
+          aliases: []
+        })
+        continue
+      }
+      player.aliases!.push(record.ref)
+      for (const id of record.userIds) addUnique(player.userIds, id)
+      for (const slot of record.slots) addUnique(player.slots, slot)
+      for (const name of record.names) addUnique(player.names, name)
+      for (const model of record.models) addUnique(player.models, model)
+      for (const team of record.teams) addUnique(player.teams, team)
+    }
     return {
-      players: Array.from(this.players.values(), (player) => ({
-        ...player,
-        userIds: [...player.userIds],
-        slots: [...player.slots],
-        names: [...player.names],
-        models: [...player.models],
-        teams: [...player.teams]
-      })).sort((a, b) => a.ref.localeCompare(b.ref)),
-      events: this.events.map((event) => ({ ...event })),
+      players: [...players.values()].sort((a, b) => a.ref.localeCompare(b.ref)),
+      events: this.events.map((event) => {
+        if (event.type === 'player-update') return { ...event, player: same.get(event.player) ?? event.player }
+        if (event.type === 'kill') {
+          return {
+            ...event,
+            killer: event.killer === null ? null : (same.get(event.killer) ?? event.killer),
+            victim: same.get(event.victim) ?? event.victim
+          }
+        }
+        return { ...event }
+      }),
       warnings,
       clock: this.clock.map((sample) => ({ ...sample }))
     }
+  }
+
+  /**
+   * References that belong to one player, each mapped to the one to keep. The
+   * server adds its bots under a temporary name and names them after, and adds
+   * them again when the warmup ends, so who a reference is shows only in the
+   * name it settled on. Records under one name are one player unless they
+   * played at the same time. A stand-in bot ("name [sub]") is the player whose
+   * place it keeps, even while both are on the server for a moment.
+   */
+  private samePlayers(): Map<string, string> {
+    const names = new Map<string, string>()
+    const spans = new Map<string, { from: number; to: number }[]>()
+    const holders = new Map<number, { ref: string; from: number }>()
+    const leave = (slot: number, time: number): void => {
+      const holder = holders.get(slot)
+      if (!holder) return
+      holders.delete(slot)
+      const list = spans.get(holder.ref) ?? []
+      list.push({ from: holder.from, to: time })
+      spans.set(holder.ref, list)
+    }
+    for (const event of this.events) {
+      if (event.type === 'map-start') for (const slot of [...holders.keys()]) leave(slot, event.time)
+      if (event.type !== 'player-update') continue
+      if (holders.get(event.slot)?.ref !== event.player || !event.name) leave(event.slot, event.time)
+      if (!event.name) continue
+      if (!holders.has(event.slot)) holders.set(event.slot, { ref: event.player, from: event.time })
+      names.set(event.player, event.name)
+    }
+    for (const slot of [...holders.keys()]) leave(slot, Number.POSITIVE_INFINITY)
+
+    const together = (a: string, b: string): boolean =>
+      (spans.get(a) ?? []).some((one) => (spans.get(b) ?? []).some((two) => one.from < two.to && two.from < one.to))
+    const people = new Map<string, { ref: string; members: string[]; steam: boolean }[]>()
+    const same = new Map<string, string>()
+    const records = [...this.players.values()].map((player) => {
+      const name = names.get(player.ref) ?? ''
+      return {
+        ref: player.ref,
+        name: name.replace(/ \[sub\]$/, '').slice(0, STAND_IN_NAME_LENGTH),
+        steam: player.steamId64 !== null,
+        standIn: player.names.some((used) => STAND_IN_NAME.test(used))
+      }
+    })
+    // People with a Steam identity, then other players, then stand-ins, so each joins who it stands for.
+    const rank = (record: (typeof records)[number]): number => (record.steam ? 0 : record.standIn ? 2 : 1)
+    records.sort((a, b) => rank(a) - rank(b))
+    for (const record of records) {
+      if (!record.name) continue
+      const known = people.get(record.name) ?? []
+      const match = known.find((person) =>
+        record.standIn && !record.steam
+          ? true
+          : !record.steam && !person.steam && !person.members.some((member) => together(member, record.ref))
+      )
+      if (match) {
+        match.members.push(record.ref)
+        same.set(record.ref, match.ref)
+      } else {
+        known.push({ ref: record.ref, members: [record.ref], steam: record.steam })
+        people.set(record.name, known)
+      }
+    }
+    return same
+  }
+
+  /** The team of a player slot: what the server said, or else what the player's model shows. */
+  private teamOf(slot: number, model?: string): MatchTeam {
+    const named = this.slotTeams.get(slot)
+    return named === undefined ? teamForModel(model) : named
   }
 
   private noteClock(demoTime: number, serverTime: number) {
@@ -288,6 +405,7 @@ export class MatchEventExtractor {
 
   private startMap(frame: any, mapIndex: number, mapName: string) {
     this.slots.clear()
+    this.slotTeams.clear()
     this.mapIndex = mapIndex
     this.round = 0
     this.roundStarted = false
@@ -331,6 +449,8 @@ export class MatchEventExtractor {
       const name = String(player.name ?? '').trim()
       const model = String(player.model ?? '').trim().toLowerCase()
       if (!name && userId === null) return
+      // The next player in this slot has not been given a team yet.
+      if (!name) this.slotTeams.delete(slot)
 
       const previous = this.slots.get(slot)
       let ref = previous?.ref
@@ -339,7 +459,7 @@ export class MatchEventExtractor {
         ref = persistentRef ?? (userId === null ? `anonymous:${++this.fallbackPlayer}` : `demo-user:${userId}`)
       }
       if (persistentRef === null) ref = this.returningPlayer(ref, slot, name, replayPlayers)
-      const team = teamForModel(model)
+      const team = name ? this.teamOf(slot, model) : null
       const signature = `${ref}\u0000${userId ?? ''}\u0000${name}\u0000${model}\u0000${team ?? ''}`
       if (previous?.signature === signature) return
 
@@ -413,8 +533,8 @@ export class MatchEventExtractor {
     const victimRef = this.slots.get(victimSlot)?.ref
     if (!victimRef) return
 
-    const killerTeam = teamForModel(killer?.model)
-    const victimTeam = teamForModel(victim.model)
+    const killerTeam = killer ? this.teamOf(killerSlot, killer.model) : null
+    const victimTeam = this.teamOf(victimSlot, victim.model)
     const weapon = readCString(payload, 3).toLowerCase()
     const suicide = killerSlot === victimSlot
     const world = killerSlot === 0 || !killer
