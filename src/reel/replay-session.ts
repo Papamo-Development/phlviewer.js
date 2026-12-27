@@ -39,6 +39,8 @@ export type ReplayPlayerFrame = {
   entity: any
   /** Third-person weapon model path, such as `models/p_ak47.mdl`. */
   weaponModel: string | null
+  /** When the player last changed weapon, or null when the recording has not said. */
+  weaponSince: number | null
   alive: boolean
   /**
    * The player's field of view in degrees: 90, or less while they look
@@ -444,6 +446,7 @@ export class ReplaySession {
         transform,
         entity,
         weaponModel,
+        weaponSince: state.weaponSince[index] ?? null,
         // Dead players are non-solid in HLTV snapshots.
         alive: entity.solid !== 0,
         fov: entity.solid !== 0 && state.playerFovs[index] > 0 ? state.playerFovs[index] : 90

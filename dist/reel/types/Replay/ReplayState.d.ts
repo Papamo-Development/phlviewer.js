@@ -117,6 +117,8 @@ export declare class ReplayState {
     maxPlayers: number;
     entityBaselines: any[];
     hud: HudState;
+    /** When each player last changed weapon, by player index. */
+    weaponSince: Array<number | null | undefined>;
     constructor(obj?: any | null);
     private addRadioMessage;
     private getWeaponName;

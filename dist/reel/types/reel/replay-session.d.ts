@@ -19,6 +19,8 @@ export type ReplayPlayerFrame = {
     entity: any;
     /** Third-person weapon model path, such as `models/p_ak47.mdl`. */
     weaponModel: string | null;
+    /** When the player last changed weapon, or null when the recording has not said. */
+    weaponSince: number | null;
     alive: boolean;
     /**
      * The player's field of view in degrees: 90, or less while they look

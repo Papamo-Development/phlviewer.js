@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { heldModelOf, likelyWeapon, skinHeldModels } from '../src/reel/held-weapon.ts'
+import { heldModelOf, likelyWeapon, skinHeldModels, raisedAt } from '../src/reel/held-weapon.ts'
 
 const base = { time: 100, shots: [], deaths: [], skinned: new Set(['ak47', 'm4a1', 'awp', 'm3', 'usp', 'glock18']), team: null }
 
@@ -35,4 +35,13 @@ test('the only skin of a weapon is drawn, and the stock gun when there are sever
   assert.equal(heldModelOf('m3', skins), 'models/16competitive/m3/1706c9dee57ef39b/p.mdl')
   assert.equal(heldModelOf('ak47', skins), 'models/p_ak47.mdl')
   assert.equal(heldModelOf('mp5navy', skins), 'models/p_mp5.mdl')
+})
+
+test('a gun comes up from the moment the player changed to it, not from a late frame', () => {
+  // A page drawing every 0.6 s: the change was 0.4 s before this frame.
+  assert.equal(raisedAt(9.6, 10, 0.6), 9.6)
+  // Not known, from before the last frame, or already read ahead of the picture: it starts now.
+  assert.equal(raisedAt(null, 10, 0.6), 10)
+  assert.equal(raisedAt(5, 10, 0.6), 10)
+  assert.equal(raisedAt(10.02, 10, 0.6), 10)
 })

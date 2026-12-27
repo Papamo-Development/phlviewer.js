@@ -20,6 +20,14 @@ export declare const likelyWeapon: (options: {
     skinned: ReadonlySet<string>;
     team: "ct" | "terrorist" | null;
 }) => string | null;
+/**
+ * When the gun that now shows began to come up. Between two drawn frames the
+ * recording says when the player changed weapon; on a slow page that is well
+ * before `time`, and counting from the frame would hold the gun, which starts
+ * below the picture, out of sight. Anything older than the last frame is
+ * another change, so the gun starts now.
+ */
+export declare const raisedAt: (since: number | null, time: number, sinceLastFrame: number) => number;
 /** The held models of weapon skins a server precached, by weapon. */
 export declare const skinHeldModels: (modelNames: readonly string[]) => Map<string, string[]>;
 /** The model to draw for a worked-out weapon: its skin when the match has only one, else the stock gun. */

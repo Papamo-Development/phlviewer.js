@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { BulletHoles } from './bullet-holes.ts'
+import { raisedAt } from './held-weapon.ts'
 import type { Bsp } from '../Bsp.ts'
 import type { StudioModel } from '../Parsers/StudioModel.ts'
 import { buildWorld, WORLD_BRIGHTNESS } from './world.ts'
@@ -451,6 +452,7 @@ export class ReelScene {
   private updateViewModel(
     player: ReplayPlayerFrame | undefined,
     time: number,
+    dt: number,
     shot: boolean,
     reload: boolean
   ): void {
@@ -473,7 +475,7 @@ export class ReelScene {
         this.viewModel = {
           ...ready,
           sequence: findSequence(ready.model, DRAW_SEQUENCES),
-          startedAt: time,
+          startedAt: raisedAt(player?.weaponSince ?? null, time, dt),
           shotVariant: 0
         }
         this.viewScene.add(ready.studio.group)
@@ -649,7 +651,7 @@ export class ReelScene {
     this.drawObjects(sample)
     this.worldEffects().add(this.world, sample.effects, player?.alive ? (point) => this.view(point) : null, sample.time)
     this.worldEffects().update(sample.time)
-    this.updateViewModel(player, sample.time, shot, startedReload)
+    this.updateViewModel(player, sample.time, dt, shot, startedReload)
 
     // A scope or a rifle's zoom narrows the view through the player's eyes only.
     const fov = this.cameraMode === 'first' ? viewFov(player) : 90

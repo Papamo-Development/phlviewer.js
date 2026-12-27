@@ -92,6 +92,16 @@ export const likelyWeapon = (options: {
   return candidates[0]
 }
 
+/**
+ * When the gun that now shows began to come up. Between two drawn frames the
+ * recording says when the player changed weapon; on a slow page that is well
+ * before `time`, and counting from the frame would hold the gun, which starts
+ * below the picture, out of sight. Anything older than the last frame is
+ * another change, so the gun starts now.
+ */
+export const raisedAt = (since: number | null, time: number, sinceLastFrame: number): number =>
+  since !== null && since > time - sinceLastFrame && since < time ? since : time
+
 const SKIN_HELD_MODEL = /^models\/.+\/([a-z0-9]+)\/[a-f0-9]{8,}\/p\.mdl$/
 
 /** The held models of weapon skins a server precached, by weapon. */

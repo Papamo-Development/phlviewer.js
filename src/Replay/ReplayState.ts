@@ -193,6 +193,8 @@ export class ReplayState {
   maxPlayers: number
   entityBaselines: any[]
   hud: HudState
+  /** When each player last changed weapon, by player index. */
+  weaponSince: Array<number | null | undefined>
 
   constructor(obj: any | null = null) {
     if (obj) {
@@ -216,6 +218,7 @@ export class ReplayState {
       this.maxPlayers = obj.maxPlayers ?? 32
       this.entityBaselines = JSON.parse(JSON.stringify(obj.entityBaselines ?? []))
       this.hud = JSON.parse(JSON.stringify(obj.hud ?? emptyHudState()))
+      this.weaponSince = [...(obj.weaponSince ?? [])]
     } else {
       this.cameraPos = [0, 0, 0]
       this.cameraRot = [0, 0, 0]
@@ -237,6 +240,7 @@ export class ReplayState {
       this.maxPlayers = 32
       this.entityBaselines = []
       this.hud = emptyHudState()
+      this.weaponSince = []
     }
   }
 
@@ -638,11 +642,18 @@ export class ReplayState {
             }
 
             const previousWeaponModel = this.entities[entityIndex]?.weaponmodel
+            // A skin hangs on an entity of its own that follows the player.
+            const holder = nextEntity.aiment
+            if (
+              isPlayerEntityIndex(holder, this.maxPlayers) &&
+              (this.entities[entityIndex]?.aiment !== holder || this.entities[entityIndex]?.modelindex !== nextEntity.modelindex)
+            ) this.weaponSince[holder] = frame.time
             this.entities[entityIndex] = nextEntity
             if (
               Number.isFinite(delta.weaponmodel) &&
               delta.weaponmodel !== previousWeaponModel
             ) {
+              this.weaponSince[entityIndex] = frame.time
               this.playerFovs[entityIndex] = DEFAULT_FOV
               delete this.playerZoomResumes[entityIndex]
             }
