@@ -52,6 +52,28 @@ test('a stand-in who plays on after the player left keeps the player\'s name', (
   assert.deepEqual(roster.map((player) => player.name), ['zairas'])
 })
 
+test('a stand-in the server has not named yet is the player who just left', () => {
+  const crowd = (name, id, model = 'gsg9') => [null, seat(1, 'kwey', 'leet'), seat(id, name, 'leet'), seat(3, 'ovan', model)]
+  const roster = reelRoster(run([
+    crowd('RichardZ', 12),
+    // The same slot, and a whole round (over 30 s) under the temporary name.
+    ...Array.from({ length: 40 }, () => crowd('16C_SUB_1', 13)),
+    // A later event, so the recording lasts longer than the stand-in's first moment.
+    crowd('16C_SUB_1', 13, 'sas')
+  ]))
+  assert.deepEqual(roster.map((player) => player.name).sort(), ['RichardZ', 'kwey', 'ovan'])
+})
+
+test('an unnamed stand-in is not given to someone who left on the other team or long before', () => {
+  const stay = [null, seat(1, 'kwey', 'leet'), seat(12, ''), null]
+  const held = (model) => [null, seat(1, 'kwey', model), seat(13, '16C_SUB_1', 'leet'), seat(3, '')]
+  const long = [...Array.from({ length: 40 }, () => held('leet')), held('arctic')]
+  const other = run([[null, seat(1, 'kwey', 'leet'), null, seat(3, 'ovan', 'gsg9')], ...long])
+  assert.ok(reelRoster(other).some((player) => player.name === '16C_SUB_1'))
+  const early = run([[null, seat(1, 'kwey', 'leet'), seat(12, 'RichardZ', 'leet'), null], ...Array(15).fill(stay), ...long])
+  assert.ok(reelRoster(early).some((player) => player.name === '16C_SUB_1'))
+})
+
 test('a bot that left before it was named is not listed', () => {
   const roster = reelRoster(run([
     [null, seat(1, 'zairas'), seat(2, '16C_SUB_2')],

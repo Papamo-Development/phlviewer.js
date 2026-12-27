@@ -147,6 +147,10 @@ const TEAM_NAMES: Record<string, MatchTeam> = { CT: 'ct', TERRORIST: 'terrorist'
 const STAND_IN_NAME = /(?: \[sub\]|^16C_SUB_\d+)$/
 /** The server cuts a name to this many characters before it adds " [sub]". */
 const STAND_IN_NAME_LENGTH = 24
+/** A stand-in the server has not named yet. CS 1.3 waits until it is alive, which can take a whole round. */
+const UNNAMED_STAND_IN = /^16C_SUB_\d+$/
+/** A stand-in joins within this many seconds of the player whose place it takes. */
+const STAND_IN_DELAY = 10
 
 const positiveInteger = (value: unknown) => {
   const number = Number(value)
@@ -328,6 +332,7 @@ export class MatchEventExtractor {
    */
   private samePlayers(): Map<string, string> {
     const names = new Map<string, string>()
+    const sides = new Map<string, MatchTeam>()
     const spans = new Map<string, { from: number; to: number }[]>()
     const holders = new Map<number, { ref: string; from: number }>()
     const leave = (slot: number, time: number): void => {
@@ -345,6 +350,7 @@ export class MatchEventExtractor {
       if (!event.name) continue
       if (!holders.has(event.slot)) holders.set(event.slot, { ref: event.player, from: event.time })
       names.set(event.player, event.name)
+      if (event.team) sides.set(event.player, event.team)
     }
     for (const slot of [...holders.keys()]) leave(slot, Number.POSITIVE_INFINITY)
 
@@ -352,8 +358,27 @@ export class MatchEventExtractor {
       (spans.get(a) ?? []).some((one) => (spans.get(b) ?? []).some((two) => one.from < two.to && two.from < one.to))
     const people = new Map<string, { ref: string; members: string[]; steam: boolean }[]>()
     const same = new Map<string, string>()
+    // Who left just before an unnamed stand-in joined, on the same team when both teams are known.
+    const taken = new Set<string>()
+    const leaver = (ref: string): string => {
+      const from = spans.get(ref)?.[0]?.from
+      if (from === undefined) return ''
+      const team = sides.get(ref)
+      let best = { ref: '', name: '', to: Number.NEGATIVE_INFINITY }
+      for (const [other, list] of spans) {
+        const name = names.get(other) ?? ''
+        if (other === ref || taken.has(other) || UNNAMED_STAND_IN.test(name)) continue
+        const to = Math.max(...list.map((span) => span.to))
+        const side = sides.get(other)
+        if (to > from || from - to > STAND_IN_DELAY || (team && side && team !== side)) continue
+        if (to > best.to) best = { ref: other, name, to }
+      }
+      if (best.ref) taken.add(best.ref)
+      return best.name
+    }
     const records = [...this.players.values()].map((player) => {
-      const name = names.get(player.ref) ?? ''
+      const settled = names.get(player.ref) ?? ''
+      const name = (UNNAMED_STAND_IN.test(settled) && leaver(player.ref)) || settled
       return {
         ref: player.ref,
         name: name.replace(/ \[sub\]$/, '').slice(0, STAND_IN_NAME_LENGTH),
