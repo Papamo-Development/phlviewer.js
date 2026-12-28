@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { demoTimeOfServerTime, parseServerHudLog, serverHudOverrides } from '../src/reel/server-hud.ts'
+import { demoTimeOfServerTime, parseServerHudLog, serverArmor, serverHudOverrides } from '../src/reel/server-hud.ts'
 
 const clock = [
   { mapIndex: 0, demoTime: 0, serverTime: 60 },
@@ -47,4 +47,16 @@ test('assists come from the sixth column and are absent in older logs', async ()
   assert.deepEqual([...at(5)], [])
   assert.deepEqual([...at(55)], [[1, 1]])
   assert.deepEqual([...at(90)], [[1, 1], [2, 2]])
+})
+
+test('observer armor follows each slot through damage and backward seeks without inventing values', () => {
+  const rows = parseServerHudLog('62\t3\t800\t100\t1\n64\t4\t800\t50\t0\n69\t3\t800\t0\t0\n')
+  const at = serverArmor(rows, clock)
+  assert.deepEqual([...at(0)], [])
+  assert.deepEqual([...at(6)], [[3, 100], [4, 50]])
+  assert.deepEqual([...at(12)], [[3, 0], [4, 50]])
+  assert.deepEqual([...at(3)], [[3, 100]])
+  assert.equal(at(6).has(9), false)
+  assert.equal(serverArmor([], clock), null)
+  assert.equal(serverArmor(rows, []), null)
 })

@@ -12,6 +12,8 @@ export type SpectatorPlayer = {
   alive: boolean
   /** 0–100; null when the demo does not say. */
   health: number | null
+  /** 0–100; absent when no server HUD log was recorded. */
+  armor?: number | null
   kills: number
   deaths: number
   /** Null when the match server recorded no assists. */
@@ -27,6 +29,8 @@ export type SpectatorPlayer = {
 export type SpectatorRow = { ref: string; x: number; y: number; width: number; height: number }
 
 export type SpectatorHudData = {
+  /** Playback time, so the low-health blink also pauses, seeks and exports correctly. */
+  time?: number
   players: readonly SpectatorPlayer[]
   score: { ct: number; terrorist: number }
   /** The round's number as counted for the match; null outside a round. */
@@ -46,6 +50,15 @@ const COLORS: Record<SpectatorTeam, { solid: string }> = {
 }
 const PANEL = 'rgba(18, 20, 24, 0.86)'
 const FONT = 'Rajdhani, "Segoe UI", Arial, sans-serif'
+const HEALTH_HEIGHT = 7
+const ARMOR_HEIGHT = 3
+const ARMOR_GAP = 1
+const ROW_HEIGHT = 28 + HEALTH_HEIGHT + ARMOR_GAP + ARMOR_HEIGHT
+const ARMOR_COLOR = 'rgb(196, 211, 228)'
+
+/** One blink a second at or below the game's low-health threshold. */
+const healthAlpha = (health: number, time: number): number =>
+  health > 0 && health <= 25 ? 0.3 + 0.7 * (0.5 + 0.5 * Math.cos(time * Math.PI * 2)) : 1
 
 const clock = (seconds: number): string => {
   const whole = Math.max(0, Math.ceil(seconds))
@@ -67,23 +80,30 @@ const drawRow = (
   width: number,
   unit: number,
   rightSide: boolean,
-  icons: KillIcons
+  icons: KillIcons,
+  time: number
 ): void => {
   const top = 28 * unit
-  const strip = 14 * unit
+  const strip = HEALTH_HEIGHT * unit
   const color = COLORS[player.team]
   context.globalAlpha = player.alive ? 1 : 0.5
   // Keep lost health neutral: only the remaining health carries the team color.
   context.fillStyle = PANEL
-  context.fillRect(x, y, width, top + strip)
+  context.fillRect(x, y, width, ROW_HEIGHT * unit)
   const health = player.alive ? (player.health ?? 100) : 0
   const filled = (width * Math.min(Math.max(health, 0), 100)) / 100
+  context.globalAlpha *= healthAlpha(health, time)
   context.fillStyle = color.solid
   context.fillRect(rightSide ? x + width - filled : x, y + top, filled, strip)
+  context.globalAlpha = player.alive ? 1 : 0.5
+  const armor = player.alive ? (player.armor ?? 0) : 0
+  const armored = (width * Math.min(Math.max(armor, 0), 100)) / 100
+  context.fillStyle = ARMOR_COLOR
+  context.fillRect(rightSide ? x + width - armored : x, y + top + strip + ARMOR_GAP * unit, armored, ARMOR_HEIGHT * unit)
   if (player.followed) {
     context.strokeStyle = '#ffffff'
     context.lineWidth = Math.max(1, unit)
-    context.strokeRect(x + 0.5, y + 0.5, width - 1, top + strip - 1)
+    context.strokeRect(x + 0.5, y + 0.5, width - 1, ROW_HEIGHT * unit - 1)
   }
 
   const pad = 8 * unit
@@ -108,11 +128,11 @@ const drawRow = (
 
   const icon = player.alive && player.icon ? icons.get(player.icon) : undefined
   if (icon) {
-    const iconHeight = 11 * unit
-    const iconWidth = Math.min((icon.width / icon.height) * iconHeight, 46 * unit)
+    const iconHeight = 9 * unit
+    const iconWidth = Math.min((icon.width / icon.height) * iconHeight, numberWidth - pad)
     const left = rightSide ? x + pad : x + width - pad - iconWidth
     context.globalCompositeOperation = 'lighter'
-    context.drawImage(icon.image, left, y + top + (strip - iconHeight) / 2, iconWidth, iconHeight)
+    context.drawImage(icon.image, left, y + top - iconHeight - unit, iconWidth, iconHeight)
     context.globalCompositeOperation = 'source-over'
   }
   context.globalAlpha = 1
@@ -189,7 +209,7 @@ export const drawSpectatorHud = (
 
   // Teams down the sides, from the bottom up.
   const rowWidth = 205 * unit
-  const rowHeight = 42 * unit
+  const rowHeight = ROW_HEIGHT * unit
   const gap = 5 * unit
   for (const team of ['ct', 'terrorist'] as const) {
     const players = data.players.filter((player) => player.team === team)
@@ -198,7 +218,7 @@ export const drawSpectatorHud = (
     players.forEach((player, index) => {
       const x = rightSide ? width - rowWidth : 0
       const y = startY + index * (rowHeight + gap)
-      drawRow(context, player, x, y, rowWidth, unit, rightSide, icons)
+      drawRow(context, player, x, y, rowWidth, unit, rightSide, icons, data.time ?? 0)
       if (player.ref) rows.push({ ref: player.ref, x, y, width: rowWidth, height: rowHeight })
     })
   }
@@ -213,8 +233,13 @@ export const drawSpectatorHud = (
     const health = followed.alive ? (followed.health ?? 100) : 0
     context.fillStyle = PANEL
     context.fillRect(left, top, boxWidth, boxHeight + 4 * unit)
+    context.globalAlpha = healthAlpha(health, data.time ?? 0)
     context.fillStyle = COLORS[followed.team].solid
-    context.fillRect(left, top + boxHeight, (boxWidth * Math.min(Math.max(health, 0), 100)) / 100, 4 * unit)
+    context.fillRect(left, top + boxHeight, (boxWidth * Math.min(Math.max(health, 0), 100)) / 100, 2 * unit)
+    context.globalAlpha = 1
+    context.fillStyle = ARMOR_COLOR
+    const armor = followed.alive ? (followed.armor ?? 0) : 0
+    context.fillRect(left, top + boxHeight + 3 * unit, (boxWidth * Math.min(Math.max(armor, 0), 100)) / 100, unit)
     context.fillStyle = '#ffffff'
     context.textAlign = 'left'
     context.font = `700 ${16 * unit}px ${FONT}`

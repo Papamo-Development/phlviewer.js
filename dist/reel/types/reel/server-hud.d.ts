@@ -31,6 +31,8 @@ export declare const demoTimeOfServerTime: (clock: ServerClockSample[], serverTi
  * each demo time. Null before the player's first row.
  */
 export declare const serverHudOverrides: (rows: ServerHudRow[], clock: ServerClockSample[], slot: number) => ((demoTime: number) => HudOverrides | null) | null;
+/** Every slot's recorded armor at a playback time, including backward seeks. */
+export declare const serverArmor: (rows: ServerHudRow[], clock: ServerClockSample[]) => ((demoTime: number) => Map<number, number>) | null;
 /**
  * Every player's assists at a demo time, from the server log: a kill message
  * names no assister, so the demo alone cannot tell. Null when the log has no

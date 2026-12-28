@@ -91,6 +91,37 @@ export const serverHudOverrides = (
   }
 }
 
+/** Every slot's recorded armor at a playback time, including backward seeks. */
+export const serverArmor = (
+  rows: ServerHudRow[],
+  clock: ServerClockSample[]
+): ((demoTime: number) => Map<number, number>) | null => {
+  const slots = new Map<number, { time: number; armor: number }[]>()
+  for (const row of rows) {
+    const time = demoTimeOfServerTime(clock, row.time)
+    if (time === null) continue
+    const entries = slots.get(row.slot) ?? []
+    entries.push({ time, armor: row.armor })
+    slots.set(row.slot, entries)
+  }
+  if (!slots.size) return null
+  for (const entries of slots.values()) entries.sort((a, b) => a.time - b.time)
+  return (demoTime) => {
+    const armor = new Map<number, number>()
+    for (const [slot, entries] of slots) {
+      let low = -1
+      let high = entries.length
+      while (high - low > 1) {
+        const middle = (low + high) >> 1
+        if (entries[middle].time <= demoTime) low = middle
+        else high = middle
+      }
+      if (low >= 0) armor.set(slot, entries[low].armor)
+    }
+    return armor
+  }
+}
+
 /**
  * Every player's assists at a demo time, from the server log: a kill message
  * names no assister, so the demo alone cannot tell. Null when the log has no

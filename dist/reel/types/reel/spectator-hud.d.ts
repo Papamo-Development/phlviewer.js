@@ -10,6 +10,8 @@ export type SpectatorPlayer = {
     alive: boolean;
     /** 0–100; null when the demo does not say. */
     health: number | null;
+    /** 0–100; absent when no server HUD log was recorded. */
+    armor?: number | null;
     kills: number;
     deaths: number;
     /** Null when the match server recorded no assists. */
@@ -33,6 +35,8 @@ export type SpectatorRow = {
     height: number;
 };
 export type SpectatorHudData = {
+    /** Playback time, so the low-health blink also pauses, seeks and exports correctly. */
+    time?: number;
     players: readonly SpectatorPlayer[];
     score: {
         ct: number;
