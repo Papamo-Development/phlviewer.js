@@ -1,3 +1,4 @@
+import { PlantingProgress, drawPlantingProgress } from './planting-progress.ts'
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny'
 import { ReplaySession } from './replay-session.ts'
 import { type ReelRosterPlayer, currentRef, defaultReelPlayer, describePlayer, reelRoster, toHighlightInput } from './replay-events.ts'
@@ -181,6 +182,7 @@ export class HighlightReel {
   private readonly watermark: string
   private currentClip = -1
   private cameraView: ReelCamera = 'first'
+  private planting = new PlantingProgress()
   private lastDemoTime = 0
 
   /** Everyone in the demo this reel could follow instead, for a player list, on their team at the moment on screen. */
@@ -558,6 +560,8 @@ export class HighlightReel {
     this.scene.addShots(sample)
     for (const shooter of sample.shooters) this.lastShotAt.set(shooter, sample.time)
     const me = sample.players.find((player) => player.entityIndex === this.followed)
+    this.planting.update(sample.time, me?.entityIndex ?? null, me?.alive ?? false,
+      me ? this.scene.sequenceLabel(this.followed, Number(me.entity.sequence)) : '', sample.hud.bombPlanted)
     if (!me) return
     const health = sample.hud.health[this.followed] ?? null
     if (health !== null && this.lastHealth !== null && health < this.lastHealth) this.recordHit(sample, me)
@@ -672,6 +676,7 @@ export class HighlightReel {
       // Ammo is estimated from the start of the round, so play the shots and
       // reloads before the clip through the estimator first.
       const roundStart = Math.min(this.roundStarts.get(roundNumber) ?? warmStart, warmStart)
+      this.planting = new PlantingProgress()
       this.ammo = new AmmoEstimator()
       this.damageHits = []
       this.lastHealth = null
@@ -728,6 +733,8 @@ export class HighlightReel {
       bombPlanted: sample.hud.bombPlanted,
       damage: me?.alive && !standIn ? damageAt(this.damageHits, demoTime) : [0, 0, 0, 0]
     })
+    if (ownHud && firstPerson && me?.alive && !standIn)
+      drawPlantingProgress(this.context, width, height, this.planting.at(demoTime))
     // A flashbang shows as an indicator of how long the blindness lasts, not
     // as a white screen, so the viewer still sees the play.
     const blindness = ownHud && firstPerson && me?.alive ? this.scene.blindness(demoTime) : null

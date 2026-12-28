@@ -118,6 +118,7 @@ export declare class HighlightReel {
     private readonly watermark;
     private currentClip;
     private cameraView;
+    private planting;
     private lastDemoTime;
     /** Everyone in the demo this reel could follow instead, for a player list, on their team at the moment on screen. */
     get roster(): ReelRosterPlayer[];
