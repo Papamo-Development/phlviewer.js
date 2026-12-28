@@ -18521,14 +18521,8 @@ var Ep = class e {
 	}
 	e.restore();
 }, Bg = {
-	ct: {
-		solid: "rgb(42, 104, 232)",
-		dim: "rgba(42, 104, 232, 0.28)"
-	},
-	terrorist: {
-		solid: "rgb(226, 52, 40)",
-		dim: "rgba(226, 52, 40, 0.28)"
-	}
+	ct: { solid: "rgb(42, 104, 232)" },
+	terrorist: { solid: "rgb(226, 52, 40)" }
 }, Vg = "rgba(18, 20, 24, 0.86)", Hg = "Rajdhani, \"Segoe UI\", Arial, sans-serif", Ug = (e) => {
 	let t = Math.max(0, Math.ceil(e));
 	return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
@@ -18539,7 +18533,7 @@ var Ep = class e {
 	return `${r}…`;
 }, Gg = (e, t, n, r, i, a, o, s) => {
 	let c = 28 * a, l = 14 * a, u = Bg[t.team];
-	e.globalAlpha = t.alive ? 1 : .5, e.fillStyle = Vg, e.fillRect(n, r, i, c), e.fillStyle = u.dim, e.fillRect(n, r + c, i, l);
+	e.globalAlpha = t.alive ? 1 : .5, e.fillStyle = Vg, e.fillRect(n, r, i, c + l);
 	let d = t.alive ? t.health ?? 100 : 0, f = i * Math.min(Math.max(d, 0), 100) / 100;
 	e.fillStyle = u.solid, e.fillRect(o ? n + i - f : n, r + c, f, l), t.followed && (e.strokeStyle = "#ffffff", e.lineWidth = Math.max(1, a), e.strokeRect(n + .5, r + .5, i - 1, c + l - 1));
 	let p = 8 * a, m = 40 * a;
@@ -18582,7 +18576,7 @@ var Ep = class e {
 	let y = r.showFollowed ? r.players.find((e) => e.followed) : void 0;
 	if (y) {
 		let r = 290 * s, i = 24 * s, a = (t - r) / 2, o = n - 150 * s, c = y.alive ? y.health ?? 100 : 0;
-		e.fillStyle = Vg, e.fillRect(a, o, r, i), e.fillStyle = Bg[y.team].dim, e.fillRect(a, o + i, r, 4 * s), e.fillStyle = Bg[y.team].solid, e.fillRect(a, o + i, r * Math.min(Math.max(c, 0), 100) / 100, 4 * s), e.fillStyle = "#ffffff", e.textAlign = "left", e.font = `700 ${16 * s}px ${Hg}`, e.fillText(String(Math.round(c)), a + 8 * s, o + i / 2 + s), e.textAlign = "center", e.font = `700 ${14 * s}px ${Hg}`, e.fillText(Wg(e, y.name.toUpperCase(), r - 100 * s), t / 2, o + i / 2 + s);
+		e.fillStyle = Vg, e.fillRect(a, o, r, i + 4 * s), e.fillStyle = Bg[y.team].solid, e.fillRect(a, o + i, r * Math.min(Math.max(c, 0), 100) / 100, 4 * s), e.fillStyle = "#ffffff", e.textAlign = "left", e.font = `700 ${16 * s}px ${Hg}`, e.fillText(String(Math.round(c)), a + 8 * s, o + i / 2 + s), e.textAlign = "center", e.font = `700 ${14 * s}px ${Hg}`, e.fillText(Wg(e, y.name.toUpperCase(), r - 100 * s), t / 2, o + i / 2 + s);
 	}
 	return e.restore(), o;
 }, qg = 16e4, Jg = 1, Yg = .05, Xg = 1 / 30;

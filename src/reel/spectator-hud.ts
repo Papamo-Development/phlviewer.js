@@ -40,9 +40,9 @@ export type SpectatorHudData = {
   showFollowed: boolean
 }
 
-const COLORS: Record<SpectatorTeam, { solid: string; dim: string }> = {
-  ct: { solid: 'rgb(42, 104, 232)', dim: 'rgba(42, 104, 232, 0.28)' },
-  terrorist: { solid: 'rgb(226, 52, 40)', dim: 'rgba(226, 52, 40, 0.28)' }
+const COLORS: Record<SpectatorTeam, { solid: string }> = {
+  ct: { solid: 'rgb(42, 104, 232)' },
+  terrorist: { solid: 'rgb(226, 52, 40)' }
 }
 const PANEL = 'rgba(18, 20, 24, 0.86)'
 const FONT = 'Rajdhani, "Segoe UI", Arial, sans-serif'
@@ -73,10 +73,9 @@ const drawRow = (
   const strip = 14 * unit
   const color = COLORS[player.team]
   context.globalAlpha = player.alive ? 1 : 0.5
+  // Keep lost health neutral: only the remaining health carries the team color.
   context.fillStyle = PANEL
-  context.fillRect(x, y, width, top)
-  context.fillStyle = color.dim
-  context.fillRect(x, y + top, width, strip)
+  context.fillRect(x, y, width, top + strip)
   const health = player.alive ? (player.health ?? 100) : 0
   const filled = (width * Math.min(Math.max(health, 0), 100)) / 100
   context.fillStyle = color.solid
@@ -213,9 +212,7 @@ export const drawSpectatorHud = (
     const top = height - 150 * unit
     const health = followed.alive ? (followed.health ?? 100) : 0
     context.fillStyle = PANEL
-    context.fillRect(left, top, boxWidth, boxHeight)
-    context.fillStyle = COLORS[followed.team].dim
-    context.fillRect(left, top + boxHeight, boxWidth, 4 * unit)
+    context.fillRect(left, top, boxWidth, boxHeight + 4 * unit)
     context.fillStyle = COLORS[followed.team].solid
     context.fillRect(left, top + boxHeight, (boxWidth * Math.min(Math.max(health, 0), 100)) / 100, 4 * unit)
     context.fillStyle = '#ffffff'
