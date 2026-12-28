@@ -35,6 +35,8 @@ test('the rail draws without HUD sprites and clamps malformed fill values', () =
   assert.equal(fills.length, 0)
   drawPlantingProgress(ctx, 1280, 720, 0.5)
   assert.equal(fills.length, 2)
+  assert.equal(fills[0][3], 6)
+  assert.equal(fills[1][3], 3)
   assert.equal(fills[1][2], (fills[0][2] - 6) / 2)
 })
 

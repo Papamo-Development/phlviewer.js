@@ -16,8 +16,8 @@ var s = class {
 };
 function c(e, t, n, r) {
 	if (r === null || !Number.isFinite(r)) return;
-	let i = n / 480, a = Math.min(t * .6, 300 * i), o = Math.max(6, 10 * i), s = Math.max(1, i), c = (t - a) / 2, l = n * .6;
-	e.save(), e.fillStyle = "rgba(0,0,0,0.65)", e.fillRect(c, l, a, o), e.strokeStyle = "rgb(255,160,0)", e.lineWidth = s, e.strokeRect(c, l, a, o), e.fillStyle = "rgb(255,160,0)", e.fillRect(c + s * 2, l + s * 2, Math.max(0, a - s * 4) * Math.max(0, Math.min(1, r)), Math.max(0, o - s * 4)), e.restore();
+	let i = n / 480, a = Math.min(t * .6, 300 * i), o = Math.max(3, 4 * i), s = Math.max(1, i), c = (t - a) / 2, l = n * .6;
+	e.save(), e.fillStyle = "rgba(0,0,0,0.65)", e.fillRect(c, l, a, o), e.strokeStyle = "rgb(255,160,0)", e.lineWidth = s, e.strokeRect(c, l, a, o), e.fillStyle = "rgb(255,160,0)", e.fillRect(c + s * 2, l + s, Math.max(0, a - s * 4) * Math.max(0, Math.min(1, r)), Math.max(0, o - s * 2)), e.restore();
 }
 //#endregion
 //#region src/reel/announcement.ts

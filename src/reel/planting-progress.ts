@@ -32,7 +32,7 @@ export function drawPlantingProgress(context: Context, width: number, height: nu
   if (progress === null || !Number.isFinite(progress)) return
   const scale = height / 480
   const w = Math.min(width * 0.6, 300 * scale)
-  const h = Math.max(6, 10 * scale)
+  const h = Math.max(3, 4 * scale)
   const edge = Math.max(1, scale)
   const x = (width - w) / 2
   const y = height * 0.6
@@ -43,6 +43,6 @@ export function drawPlantingProgress(context: Context, width: number, height: nu
   context.lineWidth = edge
   context.strokeRect(x, y, w, h)
   context.fillStyle = 'rgb(255,160,0)'
-  context.fillRect(x + edge * 2, y + edge * 2, Math.max(0, w - edge * 4) * Math.max(0, Math.min(1, progress)), Math.max(0, h - edge * 4))
+  context.fillRect(x + edge * 2, y + edge, Math.max(0, w - edge * 4) * Math.max(0, Math.min(1, progress)), Math.max(0, h - edge * 2))
   context.restore()
 }
