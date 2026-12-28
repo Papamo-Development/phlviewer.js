@@ -130,7 +130,7 @@ export declare class HighlightReel {
     static create(options: HighlightReelOptions): Promise<HighlightReel>;
     /**
      * The reel's sound as one stereo buffer, built once: gunshots from weapon
-     * events, the server's sounds (footsteps, hits, bomb, reloads) and radio,
+     * events, the server's sounds (footsteps, hits, bomb), reloads and radio,
      * as heard by the followed player. Null when no sound could be made.
      */
     private sentencesFile;

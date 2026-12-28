@@ -1,3 +1,5 @@
+import type { ModelAnimations } from './reel-audio.ts'
+import { RELOAD_SEQUENCES, isBodyReload } from './reload-sounds.ts'
 import * as THREE from 'three'
 import { BulletHoles } from './bullet-holes.ts'
 import { raisedAt } from './held-weapon.ts'
@@ -94,8 +96,6 @@ const findSequence = (model: StudioModel, patterns: RegExp[]): number => {
 // grenades (deploy, throw) and custom models, so each action tries several.
 const DRAW_SEQUENCES = [/^draw/i, /^deploy/i, /^select/i]
 const IDLE_SEQUENCES = [/^idle1?$/i, /^idle/i]
-// Shotguns load shell by shell; their first-person reload starts with `start_reload`.
-const RELOAD_SEQUENCES = [/^reload$/i, /^reload/i, /^start_reload$/i]
 const shotSequences = (variant: number): RegExp[] => [
   new RegExp(`^shoot${variant}$`, 'i'),
   /^shoot/i,
@@ -206,6 +206,31 @@ export class ReelScene {
   sequenceLabel(entityIndex: number, sequence: number): string {
     const model = this.players.get(entityIndex)?.model
     return model?.sequences[this.bodySequence(model, sequence)]?.label ?? ''
+  }
+
+  private readonly modelSequences = new Map<string, Promise<StudioModel['sequences'] | null>>()
+
+  private sequencesOf(path: string): Promise<StudioModel['sequences'] | null> {
+    let pending = this.modelSequences.get(path)
+    if (!pending) {
+      pending = this.assets.instance(path).then((instance) => instance?.model.sequences ?? null)
+      this.modelSequences.set(path, pending)
+    }
+    return pending
+  }
+
+  /** Model animations for the reload sounds: the same ones the picture shows. */
+  readonly animations: ModelAnimations = {
+    body: async (modelPath) => {
+      const sequences = await this.sequencesOf(modelPath)
+      if (!sequences) return null
+      const labels = sequences.map((entry) => entry.label)
+      return (sequence) => labels[modelSequenceIndex(sequence, labels, this.legacySequences)]
+    },
+    view: async (weaponModel) => {
+      const path = await this.resolveViewModel(weaponModel)
+      return path ? this.sequencesOf(path) : null
+    }
   }
 
   /** Sets the sky box drawn behind the world, from `buildSky`. */
@@ -638,7 +663,7 @@ export class ReelScene {
     // Crouching mid-reload switches between body reload sequences: only the first starts one.
     const previous =
       this.lastFollowedSequence !== null ? this.sequenceLabel(followed, this.lastFollowedSequence) : ''
-    const startedReload = startedSequence && /(^|_)reload/i.test(label) && !/(^|_)reload/i.test(previous)
+    const startedReload = startedSequence && isBodyReload(label) && !isBodyReload(previous)
     this.lastFollowedSequence = sequence
     // A seek back in time starts the shot timer over.
     if (sample.time < this.lastShot) this.lastShot = -Infinity

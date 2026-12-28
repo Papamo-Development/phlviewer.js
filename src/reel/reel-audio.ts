@@ -4,6 +4,7 @@ import { ATTN_NORM, noise, parseSentences, shotSound, spatialize, teamOfModel, t
 export { parseSentences, shotSound, spatialize }
 import { DEATH_VIEW_TIME } from './view-seat.ts'
 import { eyeHeight } from './replay-session.ts'
+import { RELOAD_LEAD, ReloadTracker, isBodyReload, reloadSounds, type WeaponHold } from './reload-sounds.ts'
 
 /** A sound placed in the reel: one mono file, its stereo gains and pitch. */
 export type AudioCue = {
@@ -22,6 +23,14 @@ export type AudioCue = {
   clip: number
 }
 
+/** Looks up the animations of the models a recording names. */
+export type ModelAnimations = {
+  /** Names a body sequence of a player model; null when the model could not be read. */
+  body(modelPath: string): Promise<((sequence: number) => string | undefined) | null>
+  /** The sequences of a weapon's first-person model. */
+  view(weaponModel: string): Promise<Parameters<typeof reloadSounds>[2]>
+}
+
 export type ClipSpan = { reelStart: number; startTime: number; endTime: number }
 
 /** GoldSrc channels: CHAN_AUTO (0) and CHAN_STATIC (6) never cut each other off. */
@@ -32,29 +41,45 @@ const independentChannel = (channel: number) => channel === 0 || channel === 6
 const CUE_LEAD = 1
 const CLIP_FADE = 0.12
 const SAMPLE_STEP = 1 / 60
-/** Steps of the walk that finds out who is listening when a clip starts. */
-const SEAT_STEP = 0.1
+/** Steps of the walk that finds out who is listening, and reloading, when a clip starts. */
+const LEAD_STEP = 1 / 30
 
 /**
  * Walks each clip from a little before its start to its end and turns the
  * demo's sounds and the weapon events into cues heard from the followed
- * player's position. Leaves the session at the last clip's end.
+ * player's position. Leaves the session at the last clip's end;
+ * only the reload sounds, which need the models read, come later.
  */
 export const collectAudioCues = (
   session: ReplaySession,
   clips: ClipSpan[],
   /** The entity index of the player the sound is heard through at a demo time. */
   listenerAt: (time: number, sample: ReplayFrameSample) => number,
-  sentences: ReadonlyMap<string, string>
-): AudioCue[] => {
+  sentences: ReadonlyMap<string, string>,
+  animations: ModelAnimations
+): Promise<AudioCue[]> => {
   const cues: AudioCue[] = []
+  const reloads: { holds: WeaponHold[]; from: number; clip: number }[] = []
   clips.forEach((clip, clipIndex) => {
     const from = Math.max(0, clip.startTime - CUE_LEAD)
     // Walk up to the start first, so a player who died just before it is
-    // still the one listening, as in the picture.
-    const before = Math.max(0, from - DEATH_VIEW_TIME)
+    // still the one listening, as in the picture, and a reload that began
+    // before it is heard to its end.
+    const before = Math.max(0, from - Math.max(DEATH_VIEW_TIME, RELOAD_LEAD))
+    const tracker = new ReloadTracker()
+    reloads.push({ holds: tracker.holds, from, clip: clipIndex })
+    const track = (time: number, sample: ReplayFrameSample, listener: number) =>
+      tracker.add(
+        time,
+        sample.players.map((player) => ({ ...player, sequence: Number(player.entity.sequence), origin: player.transform.origin })),
+        sample.shooters,
+        listener
+      )
     session.seek(before)
-    for (let time = before; time < from; time += SEAT_STEP) listenerAt(time, session.sample(time))
+    for (let time = before; time < from; time += LEAD_STEP) {
+      const sample = session.sample(time)
+      track(time, sample, listenerAt(time, sample))
+    }
     const recording = session.recordSounds()
     session.seek(from)
     let taken = 0
@@ -65,6 +90,7 @@ export const collectAudioCues = (
     for (let time = from; time <= clip.endTime + 1e-6; time += SAMPLE_STEP) {
       const sample: ReplayFrameSample = session.sample(time)
       const followed = listenerAt(time, sample)
+      track(time, sample, followed)
       const me = sample.players.find((player) => player.entityIndex === followed)
       if (me) {
         const [x, y, z] = me.transform.origin
@@ -138,6 +164,37 @@ export const collectAudioCues = (
     }
     recording.stop()
   })
+  return addReloadCues(cues, clips, reloads, animations)
+}
+
+const addReloadCues = async (
+  cues: AudioCue[],
+  clips: ClipSpan[],
+  reloads: { holds: WeaponHold[]; from: number; clip: number }[],
+  animations: ModelAnimations
+): Promise<AudioCue[]> => {
+  await Promise.all(
+    reloads.flatMap(({ holds, from, clip }) =>
+      holds.map(async (hold) => {
+        const label = await animations.body(hold.modelPath)
+        if (!label || !hold.bodies.some((body) => body.started && isBodyReload(label(body.sequence)))) return
+        const view = hold.own ? await animations.view(hold.weaponModel) : null
+        for (const { time, name, volume } of reloadSounds(hold, label, view)) {
+          if (time < from || time > clips[clip].endTime) continue
+          cues.push({
+            reelTime: clips[clip].reelStart + time - clips[clip].startTime,
+            name,
+            left: volume,
+            right: volume,
+            pitch: 100,
+            channelKey: null,
+            stopOnly: false,
+            clip
+          })
+        }
+      })
+    )
+  )
   return cues
 }
 

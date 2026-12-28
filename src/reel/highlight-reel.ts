@@ -340,7 +340,7 @@ export class HighlightReel {
 
   /**
    * The reel's sound as one stereo buffer, built once: gunshots from weapon
-   * events, the server's sounds (footsteps, hits, bomb, reloads) and radio,
+   * events, the server's sounds (footsteps, hits, bomb), reloads and radio,
    * as heard by the followed player. Null when no sound could be made.
    */
   private sentencesFile: Promise<ReadonlyMap<string, string>> | null = null
@@ -363,9 +363,10 @@ export class HighlightReel {
     // The extra second past the end keeps the clip fade out of the buffer.
     const span = { reelStart: 0, startTime: start, endTime: end + 1 }
     const resume = this.lastDemoTime
-    const cues = collectAudioCues(this.session, [span], this.listeners(), sentences)
-    // Collecting moved the session; put it back where drawing left it.
+    const collecting = collectAudioCues(this.session, [span], this.listeners(), sentences, this.scene.animations)
+    // Collecting moved the session; put it back where drawing left it, before anything is awaited.
     this.session.seek(resume)
+    const cues = await collecting
     if (!cues.length) return null
     return mixAudioCues(cues, [span], end - start, (path) => this.assets.file(path)).catch((error) => this.audioFailed(error))
   }
@@ -519,9 +520,10 @@ export class HighlightReel {
     if (!this.audioBuffer) {
       this.audioBuffer = (async () => {
         const sentences = await this.sentences()
-        const cues = collectAudioCues(this.session, this.clips, this.listeners(), sentences)
+        const collecting = collectAudioCues(this.session, this.clips, this.listeners(), sentences, this.scene.animations)
         // Collecting moved the session; the next draw seeks again.
         this.currentClip = -1
+        const cues = await collecting
         if (!cues.length) return null
         return mixAudioCues(cues, this.clips, this.duration, (path) => this.assets.file(path))
       })().catch((error) => {

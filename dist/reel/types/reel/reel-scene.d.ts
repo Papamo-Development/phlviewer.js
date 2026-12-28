@@ -1,3 +1,4 @@
+import type { ModelAnimations } from './reel-audio.ts';
 import * as THREE from 'three';
 import type { Bsp } from '../Bsp.ts';
 import { type Radar } from './radar.ts';
@@ -73,6 +74,10 @@ export declare class ReelScene {
     private bodySequence;
     /** The label of a player's model sequence, or '' before the model has loaded. */
     sequenceLabel(entityIndex: number, sequence: number): string;
+    private readonly modelSequences;
+    private sequencesOf;
+    /** Model animations for the reload sounds: the same ones the picture shows. */
+    readonly animations: ModelAnimations;
     /** Sets the sky box drawn behind the world, from `buildSky`. */
     setSky(sky: THREE.Group | null): void;
     /** Builds the map; returns texture names no WAD provided. */
