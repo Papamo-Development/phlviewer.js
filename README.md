@@ -109,6 +109,8 @@ that ended.
   in `viewModels`. It plays the draw, idle and fire animations; fire comes from
   weapon events or, for grenades and custom weapons, from the player's
   third-person shoot animation. Seeking backwards settles it into idle.
+  Knife slashes and stabs follow the recorded attack sounds, including the
+  lower-pitched swish of a missed secondary attack.
 - **Muzzle flashes** from the flash events in the fire animations, on the view
   model and on other players' weapons.
 - **CS 1.6 HUD** from the game's `640hud` sprites, at the game's positions:

@@ -11,6 +11,7 @@ import { playerModelName, playerModelPath } from './assets.ts'
 import { teamOfModel } from './effect-rules.ts'
 export { eyeHeight, viewPitchFromEntity } from './view-angles.ts'
 import { heldModelOf, likelyWeapon, skinHeldModels, type SlotShot } from './held-weapon.ts'
+import { KnifeAttacks, type KnifeAttack } from './knife-attacks.ts'
 
 
 type ParsedReplay = {
@@ -109,6 +110,8 @@ export type ReplayFrameSample = {
   shooters: number[]
   /** The weapon events behind `shooters`. */
   shots: ReplayShot[]
+  /** Knife animations inferred from the server's recorded attack sounds. */
+  knifeAttacks: KnifeAttack[]
   deathNotices: ReplayState['deathNotices']
   /** The game's message in the middle of the screen, such as "Terrorists Win!"; null when there is none. */
   announcement: ReplayState['hudMessages'][number] | null
@@ -164,6 +167,7 @@ export class ReplaySession {
    */
   private readonly customMessages: any
   private soundRecorder: ReplaySoundMessage[] | null = null
+  private readonly knifeAttacks = new KnifeAttacks()
 
   private constructor(parsed: ParsedReplay) {
     this.parsed = parsed
@@ -285,7 +289,7 @@ export class ReplaySession {
 
   private decode(reader: Reader): any {
     const frame = Replay.readFrame(reader, this.parsed.deltaDecoders, this.customMessages)
-    if (this.soundRecorder) this.collectSounds(frame, this.soundRecorder)
+    this.collectSounds(frame, this.soundRecorder)
     return frame
   }
 
@@ -305,7 +309,7 @@ export class ReplaySession {
     }
   }
 
-  private collectSounds(frame: any, into: ReplaySoundMessage[]): void {
+  private collectSounds(frame: any, into: ReplaySoundMessage[] | null): void {
     if (frame.type >= 2 || !Array.isArray(frame.data)) return
     for (const message of frame.data) {
       if (message.type === 6) {
@@ -314,7 +318,7 @@ export class ReplaySession {
         if (data.flags & 16) continue
         const name = this.resources.sounds?.find((sound: any) => sound.index === data.soundIndex)?.name
         if (!name || /common[\\/]null\.wav$/i.test(name)) continue
-        into.push({
+        const sound: ReplaySoundMessage & { kind: 'sound' } = {
           kind: 'sound',
           time: frame.time,
           name: String(name).replace(/^[*!#]/, '').replace(/\\/g, '/'),
@@ -325,8 +329,10 @@ export class ReplaySession {
           origin: [data.xPosition, data.yPosition, data.zPosition],
           pitch: data.pitch || 100,
           stop: (data.flags & 32) !== 0
-        })
-      } else if (message.type === 9) {
+        }
+        this.knifeAttacks.add(sound)
+        into?.push(sound)
+      } else if (into && message.type === 9) {
         for (const command of message.data?.commands ?? []) {
           const func = String(command.func ?? '').toLowerCase()
           if ((func === 'play' || func === 'spk' || func === 'speak' || func === 'playvol') && command.params[0]) {
@@ -340,7 +346,7 @@ export class ReplaySession {
             })
           }
         }
-      } else if (message.type >= 64 && message.data?.name === 'SendAudio') {
+      } else if (into && message.type >= 64 && message.data?.name === 'SendAudio') {
         const payload = message.data.payload as Uint8Array | undefined
         if (!payload || payload.length < 3) continue
         let end = 1
@@ -393,6 +399,8 @@ export class ReplaySession {
         .map((model: any) => model.index)
     ))
     this.sampler = new ReplayEntitySampler(maps, cursor, state, time, mapIndex, objectModels)
+    // Frames decoded while restoring the snapshot belong before this seek.
+    this.knifeAttacks.reset()
     this.seenWeaponEvents = state.weaponEvents.length
     const firstEffect = state.effects.findIndex((effect) => effect.time >= time - EFFECT_MEMORY)
     this.seenEffects = firstEffect < 0 ? state.effects.length : firstEffect
@@ -473,6 +481,7 @@ export class ReplaySession {
       effects,
       shooters: [...shooters],
       shots,
+      knifeAttacks: this.knifeAttacks.take(time),
       deathNotices: state.deathNotices.filter((notice) => notice.expiresAt >= time),
       roundMvp: roundMvpAt(state.hudTexts, time),
       announcement: state.hudMessages.find((message) => message.expiresAt > time) ?? null,

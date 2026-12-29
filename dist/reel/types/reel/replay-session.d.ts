@@ -3,6 +3,7 @@ import type { ReplayState, WorldEffect } from '../Replay/ReplayState.ts';
 import type { EntityTransform } from '../Replay/EntityTransform.ts';
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts';
 export { eyeHeight, viewPitchFromEntity } from './view-angles.ts';
+import { type KnifeAttack } from './knife-attacks.ts';
 export type ReplayPlayerFrame = {
     entityIndex: number;
     name: string;
@@ -89,6 +90,8 @@ export type ReplayFrameSample = {
     shooters: number[];
     /** The weapon events behind `shooters`. */
     shots: ReplayShot[];
+    /** Knife animations inferred from the server's recorded attack sounds. */
+    knifeAttacks: KnifeAttack[];
     deathNotices: ReplayState['deathNotices'];
     /** The game's message in the middle of the screen, such as "Terrorists Win!"; null when there is none. */
     announcement: ReplayState['hudMessages'][number] | null;
@@ -134,6 +137,7 @@ export declare class ReplaySession {
      */
     private readonly customMessages;
     private soundRecorder;
+    private readonly knifeAttacks;
     private constructor();
     static fromBuffer(buffer: ArrayBuffer): ReplaySession;
     /**

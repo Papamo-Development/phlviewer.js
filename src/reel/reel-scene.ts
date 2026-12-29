@@ -1,5 +1,6 @@
 import type { ModelAnimations } from './reel-audio.ts'
 import { RELOAD_SEQUENCES, isBodyReload } from './reload-sounds.ts'
+import { knifeAttackSequence, type KnifeAttack } from './knife-attacks.ts'
 import * as THREE from 'three'
 import { BulletHoles } from './bullet-holes.ts'
 import { raisedAt } from './held-weapon.ts'
@@ -69,6 +70,7 @@ type ViewModelState = Attached & {
   sequence: number
   startedAt: number
   shotVariant: number
+  knife: boolean
 }
 
 const toRadians = (degrees: number): number => (degrees * Math.PI) / 180
@@ -479,7 +481,8 @@ export class ReelScene {
     time: number,
     dt: number,
     shot: boolean,
-    reload: boolean
+    reload: boolean,
+    knifeAttack: KnifeAttack | undefined
   ): void {
     const weapon = player?.alive ? player.weaponModel?.toLowerCase() : undefined
     if (weapon && !this.resolvedViewModels.has(weapon)) void this.resolveViewModel(weapon)
@@ -501,7 +504,8 @@ export class ReelScene {
           ...ready,
           sequence: findSequence(ready.model, DRAW_SEQUENCES),
           startedAt: raisedAt(player?.weaponSince ?? null, time, dt),
-          shotVariant: 0
+          shotVariant: 0,
+          knife: weaponFromModel(weapon) === 'knife'
         }
         this.viewScene.add(ready.studio.group)
       }
@@ -534,7 +538,16 @@ export class ReelScene {
         view.startedAt = time
       }
     }
-    if (shot) {
+    const knife = view.knife
+    if (knife && knifeAttack) {
+      view.shotVariant = (view.shotVariant % 2) + 1
+      const index = knifeAttackSequence(model.sequences.map((sequence) => sequence.label), knifeAttack.action, view.shotVariant)
+      if (index !== null) {
+        view.sequence = index
+        view.startedAt = knifeAttack.time
+      }
+    }
+    if (shot && !knife) {
       view.shotVariant = (view.shotVariant % 2) + 1
       view.sequence = findSequence(model, shotSequences(view.shotVariant))
       view.startedAt = time
@@ -676,7 +689,8 @@ export class ReelScene {
     this.drawObjects(sample)
     this.worldEffects().add(this.world, sample.effects, player?.alive ? (point) => this.view(point) : null, sample.time)
     this.worldEffects().update(sample.time)
-    this.updateViewModel(player, sample.time, dt, shot, startedReload)
+    const knifeAttack = sample.knifeAttacks?.filter((attack) => attack.entityIndex === followed).pop()
+    this.updateViewModel(player, sample.time, dt, shot, startedReload, knifeAttack)
 
     // A scope or a rifle's zoom narrows the view through the player's eyes only.
     const fov = this.cameraMode === 'first' ? viewFov(player) : 90
