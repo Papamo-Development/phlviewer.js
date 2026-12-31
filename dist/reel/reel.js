@@ -1601,6 +1601,15 @@ var ue = {
 						if (n === 3 && r === "#Game_radio") {
 							let t = (a[0] ?? "").trim(), n = fe(a[1] ?? ""), r = this.players.findIndex((e) => e?.name?.trim() === t);
 							this.addRadioMessage(r, n, e.time, n === "Fire in the hole!", t);
+						} else if (n === 3) {
+							let t = de(r) ? fe(r, a) : "";
+							t && (this.chatMessages = this.chatMessages.filter((t) => t.expiresAt >= e.time), this.chatMessages.push({
+								senderIndex: 0,
+								senderName: "",
+								text: t,
+								senderTeam: null,
+								expiresAt: e.time + 5
+							}), this.chatMessages.length > 5 && this.chatMessages.shift());
 						} else if (n === 4) {
 							let t = de(r) ? fe(r, a) : "";
 							t && (this.hudMessages = [{

@@ -492,6 +492,14 @@ export class ReplayState {
                 radioText === 'Fire in the hole!',
                 senderName
               )
+            } else if (destination === 3) {
+              // A line the server itself writes in the chat (client_print).
+              const text = hasText(format) ? localizeText(format, parameters) : ''
+              if (text) {
+                this.chatMessages = this.chatMessages.filter((entry) => entry.expiresAt >= frame.time)
+                this.chatMessages.push({ senderIndex: 0, senderName: '', text, senderTeam: null, expiresAt: frame.time + 5 })
+                if (this.chatMessages.length > 5) this.chatMessages.shift()
+              }
             } else if (destination === 4) {
               const text = hasText(format) ? localizeText(format, parameters) : ''
               if (text) this.hudMessages = [{ token: format, text, expiresAt: frame.time + 3 }]
