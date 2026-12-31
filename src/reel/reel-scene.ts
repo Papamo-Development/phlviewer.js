@@ -103,8 +103,19 @@ const shotSequences = (variant: number): RegExp[] => [
   /^shoot/i,
   /^fire/i,
   /^throw/i,
-  /^attack/i
+  /^attack/i,
+  // The bomb: its keypad is what the hands do while the body "shoots" it.
+  /^pressbutton/i
 ]
+const THROW_SEQUENCE = /^throw/i
+/** How long the game keeps an empty hand on screen after a throw before the next weapon. */
+const THROW_SECONDS = 0.5
+const ARM_SEQUENCE = /^pressbutton/i
+const SET_DOWN_SEQUENCES = [/^drop/i]
+/** The body's sequence while the bomb is being armed. */
+const BODY_ARMING = /(?:^|_)shoot_c4$/i
+/** Seconds of keypad before the hands set the bomb down (the game's C4_DROP). */
+const ARM_SECONDS = 2.25
 
 /**
  * Draws a replay sample from a followed player's eyes: the lightmapped world,
@@ -508,11 +519,20 @@ export class ReelScene {
     dt: number,
     shot: boolean,
     reload: boolean,
-    knifeAttack: KnifeAttack | undefined
+    knifeAttack: KnifeAttack | undefined,
+    bodyLabel: string
   ): void {
     const weapon = player?.alive ? player.weaponModel?.toLowerCase() : undefined
     if (weapon && !this.resolvedViewModels.has(weapon)) void this.resolveViewModel(weapon)
     let path = weapon ? (this.resolvedViewModels.get(weapon) ?? null) : null
+    // The recording hands over the next weapon the moment a grenade leaves the
+    // hand, but the game still shows the arm finish its throw.
+    if (player?.alive && this.viewModel && this.viewModel.path !== path) {
+      const thrown = this.viewModel.model.sequences[this.viewModel.sequence]
+      const elapsed = time - this.viewModel.startedAt
+      if (thrown && THROW_SEQUENCE.test(thrown.label) && elapsed >= 0 && elapsed < Math.min(THROW_SECONDS, thrown.frameCount / Math.max(thrown.fps, 1)))
+        path = this.viewModel.path
+    }
     // Some plugins clear a live player's weapon model while a custom weapon is
     // in use; keep showing the last view model rather than empty hands.
     if (!weapon && player?.alive && this.viewModel) path = this.viewModel.path
@@ -578,6 +598,17 @@ export class ReelScene {
       view.sequence = findSequence(model, shotSequences(view.shotVariant))
       view.startedAt = time
       flash = sequenceMuzzleFlash(model.sequences[view.sequence])
+    }
+    // Arming the bomb: the keypad while the body arms it, then the hands set it
+    // down. Letting go early returns to idle.
+    if (ARM_SEQUENCE.test(model.sequences[view.sequence]?.label ?? '')) {
+      if (!BODY_ARMING.test(bodyLabel) && time - view.startedAt < ARM_SECONDS) {
+        view.sequence = findSequence(model, IDLE_SEQUENCES)
+        view.startedAt = time
+      } else if (time - view.startedAt >= ARM_SECONDS) {
+        view.sequence = findSequence(model, SET_DOWN_SEQUENCES)
+        view.startedAt += ARM_SECONDS
+      }
     }
     let description = model.sequences[view.sequence]
     let elapsed = time - view.startedAt
@@ -716,7 +747,7 @@ export class ReelScene {
     this.worldEffects().add(this.world, sample.effects, player?.alive ? (point) => this.view(point) : null, sample.time)
     this.worldEffects().update(sample.time)
     const knifeAttack = sample.knifeAttacks?.filter((attack) => attack.entityIndex === followed).pop()
-    this.updateViewModel(player, sample.time, dt, shot, startedReload, knifeAttack)
+    this.updateViewModel(player, sample.time, dt, shot, startedReload, knifeAttack, label)
 
     // A scope or a rifle's zoom narrows the view through the player's eyes only.
     const fov = this.cameraMode === 'first' ? viewFov(player) : 90
