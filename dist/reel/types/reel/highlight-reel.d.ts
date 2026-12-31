@@ -57,6 +57,11 @@ export type HighlightReelOptions = {
      * file is the natural source.
      */
     viewModels?: Record<string, string>;
+    /**
+     * Which hand holds the weapon in the first-person picture: the viewer's own
+     * `cl_righthand`. Right-handed, the game's default, when left out.
+     */
+    rightHanded?: boolean;
     /** Wording for clip titles and the timeline; English by default. */
     text?: ReelText;
     /** A closing card after the highlights: a logo with the player's name. */
@@ -90,6 +95,16 @@ export declare class HighlightReel {
     readonly missingMap: string | null;
     /** The HUD sprites: kill feed icons, HUD digits and icons, damage arcs. */
     readonly killIcons: KillIcons;
+    /** The player's own radar; null when the game files have no radar sprite. */
+    private readonly radarSprite;
+    private readonly scopeArt;
+    /** Every player's crosshair gap, which follows their shots and movement. */
+    private readonly crosshairs;
+    /** A recording of CS 1.3 or older, which draws its HUD text in bitmap fonts. */
+    private readonly legacyGame;
+    private readonly messageFace;
+    /** How the recording's game draws chat and kill feed names; null when its font is missing. */
+    private readonly consoleText;
     private readonly assets;
     private roundStarts;
     private roundLabels;
@@ -207,6 +222,12 @@ export declare class HighlightReel {
      */
     get allies(): boolean;
     set allies(shown: boolean);
+    /**
+     * Which hand holds the weapon in the first-person picture, as the game's
+     * `cl_righthand` sets it; the next frame drawn follows it.
+     */
+    get rightHanded(): boolean;
+    set rightHanded(right: boolean);
     /** Sets or replaces the closing card, such as once a community logo has loaded; null removes it. */
     setEndCard(card: EndCard | null): void;
     /** The demo's length in seconds. */
@@ -244,6 +265,7 @@ export declare class HighlightReel {
     timeline(): TimelineData;
     private render;
     private lastDrawn;
+    private readonly hudFlashes;
     /**
      * The moment on screen through the player's eyes, without any HUD: a picture
      * of the match for a card or a list. It is the same whichever camera is in

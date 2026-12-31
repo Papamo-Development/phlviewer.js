@@ -67,6 +67,16 @@ export declare class ReelScene {
     private readonly readyViewAttachments;
     constructor(canvas: HTMLCanvasElement | OffscreenCanvas, width: number, height: number, assets: ReelAssets, viewModels?: ReadonlyMap<string, string>, precachedModels?: readonly string[]);
     resize(width: number, height: number): void;
+    /**
+     * Which hand holds the weapon in the first-person picture. The game's view
+     * models are built left-handed, and the game mirrors them for a right-handed
+     * player (`cl_righthand 1`, its default); so does this.
+     */
+    get rightHanded(): boolean;
+    set rightHanded(right: boolean);
+    private viewRightHanded;
+    /** The view model's projection, flipped left to right for a right-handed player. */
+    private projectViewModel;
     /** True for a demo recorded before CS 1.6, whose player sequences are numbered without the shield ones. */
     legacySequences: boolean;
     private readonly sequenceLabels;

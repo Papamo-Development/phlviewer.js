@@ -1,5 +1,5 @@
 import { type RoundMvp } from './announcement.ts';
-import type { ReplayState, WorldEffect } from '../Replay/ReplayState.ts';
+import type { HudText, ReplayState, WorldEffect } from '../Replay/ReplayState.ts';
 import type { EntityTransform } from '../Replay/EntityTransform.ts';
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts';
 export { eyeHeight, viewPitchFromEntity } from './view-angles.ts';
@@ -93,11 +93,16 @@ export type ReplayFrameSample = {
     /** Knife animations inferred from the server's recorded attack sounds. */
     knifeAttacks: KnifeAttack[];
     deathNotices: ReplayState['deathNotices'];
+    /** Chat lines still on the screen, oldest first. */
+    chatMessages: ReplayState['chatMessages'];
     /** The game's message in the middle of the screen, such as "Terrorists Win!"; null when there is none. */
     announcement: ReplayState['hudMessages'][number] | null;
+    /** The server's messages on the HUD at this time, one per channel. */
+    hudTexts: HudText[];
     /** The round's winner and MVP while the server's message is up. */
     roundMvp: (RoundMvp & {
         expiresAt: number;
+        channel: number;
     }) | null;
     hud: {
         /** Health by player index; players with no message yet are missing. */

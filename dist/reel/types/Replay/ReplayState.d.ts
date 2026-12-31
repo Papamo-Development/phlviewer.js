@@ -17,6 +17,29 @@ export type ChatMessage = {
     text: string;
     expiresAt: number;
 };
+/**
+ * A server message drawn on the HUD (TE_TEXTMESSAGE, the `hudmessage` of
+ * server plugins), with everything the game needs to draw it.
+ */
+export type HudText = {
+    channel: number;
+    text: string;
+    startedAt: number;
+    expiresAt: number;
+    /** Place on the screen from 0 to 1; -1 is centred, other negatives count from the far edge. */
+    x: number;
+    y: number;
+    /** 0 fades in and out, 1 also flickers, 2 writes the text out letter by letter. */
+    effect: number;
+    color: [number, number, number];
+    /** The flicker's colour, or the colour of the letter being written. */
+    effectColor: [number, number, number];
+    /** Seconds; with effect 2 the fade-in is per letter. */
+    fadeIn: number;
+    hold: number;
+    fadeOut: number;
+    effectTime: number;
+};
 export type HudMessage = {
     /** The game's own name for the message, such as `#CTs_Win`, or plain text. */
     token: string;
@@ -106,10 +129,7 @@ export declare class ReplayState {
     chatMessages: ChatMessage[];
     hudMessages: HudMessage[];
     /** The server's text on the HUD (TE_TEXTMESSAGE) by channel; a new one replaces the last. */
-    hudTexts: Record<number, {
-        text: string;
-        expiresAt: number;
-    }>;
+    hudTexts: Record<number, HudText>;
     brokenBrushPositions: number[][];
     effects: WorldEffect[];
     lastRoundTime: number | null;
