@@ -4,7 +4,7 @@ import { Replay, ReplayStream } from '../Replay/Replay.ts'
 import { ReplayFrameCursor } from '../Replay/ReplayFrameCursor.ts'
 import { ReplayEntitySampler } from '../Replay/ReplayEntitySampler.ts'
 import type { HudText, ReplayState, WorldEffect } from '../Replay/ReplayState.ts'
-import type { EntityTransform } from '../Replay/EntityTransform.ts'
+import { readEntityTransform, type EntityTransform } from '../Replay/EntityTransform.ts'
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts'
 import { resolveWeaponEventEntityIndex } from '../Replay/WeaponEffects.ts'
 import { playerModelName, playerModelPath } from './assets.ts'
@@ -95,6 +95,7 @@ export const EFFECT_MEMORY = 20
 const OBJECT_MODEL = /^models\/w_[a-z0-9_.-]+\.mdl$/
 /** A stand-in weapon model with nothing in it, such as `…/p_null.mdl`. */
 const EMPTY_WEAPON_MODEL = /\/p_null\.mdl$/i
+const EF_NODRAW = 128
 
 export type ReplayFrameSample = {
   time: number
@@ -449,9 +450,18 @@ export class ReplaySession {
 
     const players: ReplayPlayerFrame[] = []
     for (let index = 1; index <= state.maxPlayers; index++) {
-      const transform = transforms[index]
-      const entity = state.entities[index]
+      let transform = transforms[index]
+      let entity = state.entities[index]
       const info = state.players[index]
+      // The body of a dead player the server no longer sends, or sends hidden,
+      // lies where it fell, held on the last frame of its death.
+      const body = state.corpses[index]
+      const corpse = Boolean(body) &&
+        (!transform || !entity || (entity.solid === 0 && (Number(entity.effects) & EF_NODRAW) !== 0))
+      if (corpse) {
+        transform = readEntityTransform(body) ?? undefined
+        entity = { ...body, frame: 255 }
+      }
       if (!transform || !entity || !info) continue
       let weaponModel: string | null =
         this.resources.models.find((model: any) => model.index === entity.weaponmodel)?.name ??

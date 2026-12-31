@@ -1,6 +1,6 @@
 import { type RoundMvp } from './announcement.ts';
 import type { HudText, ReplayState, WorldEffect } from '../Replay/ReplayState.ts';
-import type { EntityTransform } from '../Replay/EntityTransform.ts';
+import { type EntityTransform } from '../Replay/EntityTransform.ts';
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts';
 export { eyeHeight, viewPitchFromEntity } from './view-angles.ts';
 import { type KnifeAttack } from './knife-attacks.ts';

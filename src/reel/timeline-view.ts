@@ -60,6 +60,9 @@ export class TimelineView {
   private width = 0
   private section: TimelineSection | null = null
   private drag: { anchor: number; x: number; moved: boolean } | null = null
+  /** Fingers on the track, by pointer, with where each is across it. */
+  private readonly fingers = new Map<number, number>()
+  private pinch: { distance: number; span: number; anchor: number } | null = null
   /** Index of the round under the pointer, and each round's growth from 0 to 1. */
   /** The stretch of the match shown, in demo seconds. */
   private view: { start: number; end: number }
@@ -86,7 +89,7 @@ export class TimelineView {
     this.element = document.createElement('div')
     this.element.style.cssText = 'position: relative; user-select: none;'
     this.canvas = document.createElement('canvas')
-    this.canvas.style.cssText = `display: block; width: 100%; height: ${HEIGHT}px; cursor: pointer;`
+    this.canvas.style.cssText = `display: block; width: 100%; height: ${HEIGHT}px; cursor: pointer; touch-action: none;`
     this.tooltip = document.createElement('div')
     this.tooltip.style.cssText =
       'position: absolute; bottom: 100%; transform: translateX(-50%); margin-bottom: 4px; padding: 3px 7px; ' +
@@ -98,9 +101,16 @@ export class TimelineView {
     this.canvas.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return
       this.canvas.setPointerCapture(event.pointerId)
+      if (event.pointerType === 'touch') {
+        this.fingers.set(event.pointerId, this.canvasX(event))
+        if (this.fingers.size === 2) return this.startPinch()
+        if (this.fingers.size > 2) return
+      }
       this.drag = { anchor: this.timeAt(event.offsetX), x: event.offsetX, moved: false }
     })
     this.canvas.addEventListener('pointermove', (event) => {
+      if (this.fingers.has(event.pointerId)) this.fingers.set(event.pointerId, this.canvasX(event))
+      if (this.pinch) return this.movePinch()
       if (!this.drag) return this.hover(event.offsetX, event.offsetY)
       if (!this.drag.moved && Math.abs(event.offsetX - this.drag.x) < DRAG_THRESHOLD) return
       this.drag.moved = true
@@ -114,6 +124,7 @@ export class TimelineView {
       this.hover(event.offsetX, event.offsetY)
     })
     this.canvas.addEventListener('pointerup', (event) => {
+      this.liftFinger(event.pointerId)
       const drag = this.drag
       this.drag = null
       if (!drag) return
@@ -125,7 +136,10 @@ export class TimelineView {
         this.select(this.timeAt(event.offsetX), event.shiftKey, event.offsetX)
       }
     })
-    this.canvas.addEventListener('pointercancel', () => (this.drag = null))
+    this.canvas.addEventListener('pointercancel', (event) => {
+      this.liftFinger(event.pointerId)
+      this.drag = null
+    })
     this.canvas.addEventListener('mouseleave', () => {
       this.tooltip.style.display = 'none'
       this.setHoveredRound(-1)
@@ -272,6 +286,38 @@ export class TimelineView {
     const clamped = Math.min(Math.max(start, 0), length - span)
     this.view = { start: clamped, end: clamped + span }
     this.draw()
+  }
+
+  private canvasX(event: PointerEvent): number {
+    return event.clientX - this.canvas.getBoundingClientRect().left
+  }
+
+  /** Two fingers on the track: what they held when the second one landed. */
+  private startPinch(): void {
+    const [a, b] = [...this.fingers.values()]
+    // The first finger had begun a press or a section; two fingers zoom instead.
+    if (this.drag?.moved) this.clearSection()
+    this.drag = null
+    this.tooltip.style.display = 'none'
+    this.pinch = { distance: Math.max(Math.abs(a - b), 1), span: this.span(), anchor: this.timeAt((a + b) / 2) }
+  }
+
+  /**
+   * Spreading the fingers zooms in and pinching zooms out, as Ctrl+wheel does;
+   * the moment between them stays between them, so moving both also pans.
+   */
+  private movePinch(): void {
+    if (!this.pinch || this.fingers.size < 2) return
+    const [a, b] = [...this.fingers.values()]
+    const span = Math.min(this.total(), Math.max(MIN_VIEW, (this.pinch.span * this.pinch.distance) / Math.max(Math.abs(a - b), 1)))
+    const fraction = Math.min(Math.max((a + b) / 2 / Math.max(this.width, 1), 0), 1)
+    this.setView(this.pinch.anchor - fraction * span, this.pinch.anchor - fraction * span + span)
+  }
+
+  /** A pinch ends with its first lifted finger; the other one then selects nothing. */
+  private liftFinger(pointerId: number): void {
+    if (!this.fingers.delete(pointerId)) return
+    if (this.fingers.size < 2) this.pinch = null
   }
 
   /** Ctrl+wheel zooms around the pointer; a plain wheel pans once zoomed in. */

@@ -26,6 +26,9 @@ export declare class TimelineView {
     private width;
     private section;
     private drag;
+    /** Fingers on the track, by pointer, with where each is across it. */
+    private readonly fingers;
+    private pinch;
     /** Index of the round under the pointer, and each round's growth from 0 to 1. */
     /** The stretch of the match shown, in demo seconds. */
     private view;
@@ -77,6 +80,16 @@ export declare class TimelineView {
     private span;
     /** Sets the visible window, kept inside the match and at least MIN_VIEW long. */
     private setView;
+    private canvasX;
+    /** Two fingers on the track: what they held when the second one landed. */
+    private startPinch;
+    /**
+     * Spreading the fingers zooms in and pinching zooms out, as Ctrl+wheel does;
+     * the moment between them stays between them, so moving both also pans.
+     */
+    private movePinch;
+    /** A pinch ends with its first lifted finger; the other one then selects nothing. */
+    private liftFinger;
     /** Ctrl+wheel zooms around the pointer; a plain wheel pans once zoomed in. */
     private wheel;
     private setHoveredRound;

@@ -132,6 +132,12 @@ export declare class ReplayState {
     hudTexts: Record<number, HudText>;
     brokenBrushPositions: number[][];
     effects: WorldEffect[];
+    /**
+     * The last drawn state of each dead player, by slot. The server stops
+     * sending a dead player a few seconds after the death, while the game keeps
+     * the body on the ground until the next round.
+     */
+    corpses: any[];
     lastRoundTime: number | null;
     lastRoundTimeAt: number;
     maxPlayers: number;

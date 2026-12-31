@@ -79,6 +79,7 @@ const getTeam = (model?: string): DeathNotice['killerTeam'] => {
 }
 
 const DEFAULT_FOV = 90
+const EF_NODRAW = 128
 const WEAPON_FOV_CYCLES: Record<string, number[]> = {
   aug: [90, 55],
   awp: [90, 40, 10],
@@ -212,6 +213,12 @@ export class ReplayState {
   hudTexts: Record<number, HudText>
   brokenBrushPositions: number[][]
   effects: WorldEffect[]
+  /**
+   * The last drawn state of each dead player, by slot. The server stops
+   * sending a dead player a few seconds after the death, while the game keeps
+   * the body on the ground until the next round.
+   */
+  corpses: any[]
   lastRoundTime: number | null
   lastRoundTimeAt: number
   maxPlayers: number
@@ -243,6 +250,8 @@ export class ReplayState {
       this.entityBaselines = JSON.parse(JSON.stringify(obj.entityBaselines ?? []))
       this.hud = JSON.parse(JSON.stringify(obj.hud ?? emptyHudState()))
       this.weaponSince = [...(obj.weaponSince ?? [])]
+      // Entity states are replaced, never changed, so the copy shares them.
+      this.corpses = [...(obj.corpses ?? [])]
     } else {
       this.cameraPos = [0, 0, 0]
       this.cameraRot = [0, 0, 0]
@@ -265,6 +274,7 @@ export class ReplayState {
       this.entityBaselines = []
       this.hud = emptyHudState()
       this.weaponSince = []
+      this.corpses = []
     }
   }
 
@@ -424,6 +434,7 @@ export class ReplayState {
               ) {
                 this.brokenBrushPositions = []
                 this.hud.bombPlantedAt = null
+                this.corpses = []
               }
               this.lastRoundTime = roundTime
               this.lastRoundTimeAt = frame.time
@@ -700,7 +711,18 @@ export class ReplayState {
               isPlayerEntityIndex(holder, this.maxPlayers) &&
               (this.entities[entityIndex]?.aiment !== holder || this.entities[entityIndex]?.modelindex !== nextEntity.modelindex)
             ) this.weaponSince[holder] = frame.time
+            const before = this.entities[entityIndex]
             this.entities[entityIndex] = nextEntity
+            if (isPlayerEntityIndex(entityIndex, this.maxPlayers)) {
+              // A dead player is not solid. The body starts when a living player
+              // dies, so someone who has not spawned yet leaves none, and it
+              // stops following a player who is hidden: they left it to watch.
+              if (nextEntity.solid !== 0) delete this.corpses[entityIndex]
+              else if (
+                (Number(nextEntity.effects) & EF_NODRAW) === 0 &&
+                (this.corpses[entityIndex] || (before && before.solid !== 0))
+              ) this.corpses[entityIndex] = nextEntity
+            }
             if (
               Number.isFinite(delta.weaponmodel) &&
               delta.weaponmodel !== previousWeaponModel
