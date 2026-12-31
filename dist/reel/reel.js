@@ -1,37 +1,17 @@
 import { n as e } from "./__vite-browser-external.js";
 import { a as t, c as n, i as r, l as i, n as a, r as o, t as s } from "./src.js";
-//#region src/reel/planting-progress.ts
-var c = class {
-	start = null;
-	player = null;
-	lastTime = -Infinity;
-	update(e, t, n, r, i) {
-		let a = /(?:^|_)shoot_c4$/i.test(r), o = this.start !== null && e - this.start >= 2.25 && /(?:^|_)aim_c4$/i.test(r);
-		(t !== this.player || e < this.lastTime || !n || i || !a && !o) && (this.start = null), n && !i && a && this.start === null && (this.start = e), this.player = t, this.lastTime = e;
-	}
-	at(e) {
-		if (this.start === null || !Number.isFinite(e)) return null;
-		let t = e - this.start;
-		return t >= 0 && t < 3 ? t / 3 : null;
-	}
-};
-function l(e, t, n, r) {
-	if (r === null || !Number.isFinite(r)) return;
-	let i = n / 480, a = Math.min(t * .6, 300 * i), o = Math.max(3, 4 * i), s = Math.max(1, i), c = (t - a) / 2, l = n * .6;
-	e.save(), e.fillStyle = "rgba(0,0,0,0.65)", e.fillRect(c, l, a, o), e.strokeStyle = "rgb(255,160,0)", e.lineWidth = s, e.strokeRect(c, l, a, o), e.fillStyle = "rgb(255,160,0)", e.fillRect(c + s * 2, l + s, Math.max(0, a - s * 4) * Math.max(0, Math.min(1, r)), Math.max(0, o - s * 2)), e.restore();
-}
-var u = (e) => e / 480, d = (e) => Math.trunc(e), f = (e, t, n, r) => {
-	let i = d(e === -1 ? (r - t) / 2 : e < 0 ? (1 + e) * r - n : e * r);
+var c = (e) => e / 480, l = (e) => Math.trunc(e), u = (e, t, n, r) => {
+	let i = l(e === -1 ? (r - t) / 2 : e < 0 ? (1 + e) * r - n : e * r);
 	return i + t > r ? r - t : Math.max(0, i);
-}, p = (e, t, n) => {
-	let r = d(e === -1 ? (n - t) * .5 : e < 0 ? (1 + e) * n - t : e * n);
+}, d = (e, t, n) => {
+	let r = l(e === -1 ? (n - t) * .5 : e < 0 ? (1 + e) * n - t : e * n);
 	return r + t > n ? n - t : Math.max(0, r);
-}, m = (e) => Math.min(255, Math.max(0, d(e))), h = (e, t, n, r) => {
+}, f = (e) => Math.min(255, Math.max(0, l(e))), p = (e, t, n, r) => {
 	let i = [];
 	if (e.effect !== 2) {
 		let n = e.fadeIn + e.hold, a = 0;
 		r < e.fadeIn ? a = (e.fadeIn - r) / e.fadeIn * 255 : r > n && (a = e.fadeOut > 0 ? (r - n) / e.fadeOut * 255 : 255);
-		let o = (255 - m(a)) / 256;
+		let o = (255 - f(a)) / 256;
 		for (let e = 0; e < t; e++) i.push({
 			own: o,
 			effect: 0
@@ -50,7 +30,7 @@ var u = (e) => e / 480, d = (e) => Math.trunc(e), f = (e, t, n, r) => {
 		}
 		let s = r - t;
 		if (r > a) i.push({
-			own: (255 - m(o)) / 256,
+			own: (255 - f(o)) / 256,
 			effect: 0
 		});
 		else if (s > e.effectTime) i.push({
@@ -58,7 +38,7 @@ var u = (e) => e / 480, d = (e) => Math.trunc(e), f = (e, t, n, r) => {
 			effect: 0
 		});
 		else {
-			let t = m(255 - (s * (1 / e.effectTime) * 255 + .5));
+			let t = f(255 - (s * (1 / e.effectTime) * 255 + .5));
 			i.push({
 				own: (255 - t) / 256,
 				effect: t / 256
@@ -66,27 +46,48 @@ var u = (e) => e / 480, d = (e) => Math.trunc(e), f = (e, t, n, r) => {
 		}
 	}
 	return i;
-}, g = (e, t, n, r, i, a, o) => {
+}, m = (e, t, n, r, i, a, o) => {
 	let s = a - i.startedAt;
 	if (s < 0 || a > i.expiresAt) return;
-	let c = u(n), l = Math.round(t / c), d = o ?? i.text.split("\n"), m = d.reduce((e, t) => e + [...t].length, 0), g = d.map((e) => r.width(e)), _ = Math.max(...g), v = h(i, m, d.length - 1, s), y = p(i.y, d.length * r.height, 480), b = 0;
-	d.forEach((t, n) => {
-		let a = f(i.x, g[n], _, l);
+	let l = c(n), f = Math.round(t / l), m = o ?? i.text.split("\n"), h = m.reduce((e, t) => e + [...t].length, 0), g = m.map((e) => r.width(e)), _ = Math.max(...g), v = p(i, h, m.length - 1, s), y = d(i.y, m.length * r.height, 480), b = 0;
+	m.forEach((t, n) => {
+		let a = u(i.x, g[n], _, f);
 		for (let n of t) {
-			let t = v[b++], o = a * c, s = 0;
-			(t.own > 0 || t.effect === 0) && (s = r.draw(e, n, o, y * c, {
+			let t = v[b++], o = a * l, s = 0;
+			(t.own > 0 || t.effect === 0) && (s = r.draw(e, n, o, y * l, {
 				color: i.color,
-				scale: c,
+				scale: l,
 				alpha: t.own
-			})), t.effect > 0 && (s = r.draw(e, n, o, y * c, {
+			})), t.effect > 0 && (s = r.draw(e, n, o, y * l, {
 				color: i.effectColor,
-				scale: c,
+				scale: l,
 				alpha: t.effect
-			})), a += s / c;
+			})), a += s / l;
 		}
 		y += r.height;
 	});
-}, _ = [
+}, h = class {
+	start = null;
+	player = null;
+	lastTime = -Infinity;
+	update(e, t, n, r, i) {
+		let a = /(?:^|_)shoot_c4$/i.test(r), o = this.start !== null && e - this.start >= 2.25 && /(?:^|_)aim_c4$/i.test(r);
+		(t !== this.player || e < this.lastTime || !n || i || !a && !o) && (this.start = null), n && !i && a && this.start === null && (this.start = e), this.player = t, this.lastTime = e;
+	}
+	at(e) {
+		if (this.start === null || !Number.isFinite(e)) return null;
+		let t = e - this.start;
+		return t >= 0 && t < 3 ? t / 3 : null;
+	}
+};
+function g(e, t, n, r) {
+	if (r === null || !Number.isFinite(r)) return;
+	let i = c(n), a = Math.round(t / i), o = Math.trunc(a / 4), s = Math.trunc(a / 2), l = (t, n, r, a) => e.fillRect(t * i, n * i, r * i, a * i);
+	e.save(), e.globalCompositeOperation = "lighter", e.fillStyle = "rgb(255, 160, 0)", e.globalAlpha = 160 / 255, l(o + 2, 306, Math.max(0, Math.min(1, r)) * (s - 4), 6), e.globalAlpha = 100 / 255, l(o + 1, 304, s - 1, 1), l(o, 304, 1, 9), l(o + s - 1, 305, 1, 9), l(o, 313, s - 1, 1), e.restore();
+}
+//#endregion
+//#region src/reel/announcement.ts
+var _ = [
 	255,
 	160,
 	0
@@ -98,14 +99,14 @@ var u = (e) => e / 480, d = (e) => Math.trunc(e), f = (e, t, n, r) => {
 }, b = (e, t, n, r, i, a = null) => {
 	if (!r || i <= 0) return;
 	if (a) {
-		let i = u(n), o = Math.round(t / i), s = r.split("\n"), c = s.length <= 4 ? Math.trunc(n / i * .35) : 48;
+		let i = c(n), o = Math.round(t / i), s = r.split("\n"), l = s.length <= 4 ? Math.trunc(n / i * .35) : 48;
 		for (let t of s) {
 			let n = Math.trunc((o - a.face.width(t)) / 2);
-			a.face.draw(e, t, n * i, c * i, {
+			a.face.draw(e, t, n * i, l * i, {
 				color: _,
 				scale: i,
 				blend: a.blend
-			}), c += a.face.height;
+			}), l += a.face.height;
 		}
 		return;
 	}
@@ -17244,7 +17245,7 @@ var Kp = class e {
 }, uh = (e, t, n, r, i) => {
 	let a = r.get("number_0");
 	if (!a) return;
-	let o = u(n), s = Math.round(t / o), c = Math.round(n / o), l = a.width, d = a.height, f = c - d - Math.trunc(d / 2);
+	let o = c(n), s = Math.round(t / o), l = Math.round(n / o), u = a.width, d = a.height, f = l - d - Math.trunc(d / 2);
 	e.save(), e.globalCompositeOperation = "lighter", e.imageSmoothingEnabled = !Number.isInteger(o);
 	let p = (t, n, i, a = ih, s = oh, c = 0, l) => {
 		let u = r.get(t);
@@ -17255,16 +17256,16 @@ var Kp = class e {
 		e.globalAlpha = s, e.fillStyle = `rgb(${a[0]}, ${a[1]}, ${a[2]})`, e.fillRect(t * o, n * o, r * o, i * o);
 	}, h = (e, t, n, r = ih, i = oh) => {
 		let a = String(Math.max(0, Math.min(999, Math.floor(e)))).padStart(3, " ");
-		for (let e = 0; e < 3; e++) a[e] !== " " && p(`number_${a[e]}`, t + e * l, n, r, i);
-		return t + 3 * l;
+		for (let e = 0; e < 3; e++) a[e] !== " " && p(`number_${a[e]}`, t + e * u, n, r, i);
+		return t + 3 * u;
 	}, g = (e, t, n, r, i, a = ih, o = oh) => {
-		let s = String(Math.max(0, Math.floor(e))), c = i ? s.padStart(r, "0") : s, u = t + r * l;
-		for (let e = 0; e < c.length; e++) p(`number_${c[c.length - 1 - e]}`, u - (e + 1) * l, n, a, o);
-		return u;
+		let s = String(Math.max(0, Math.floor(e))), c = i ? s.padStart(r, "0") : s, l = t + r * u;
+		for (let e = 0; e < c.length; e++) p(`number_${c[c.length - 1 - e]}`, l - (e + 1) * u, n, a, o);
+		return l;
 	};
 	if (i.health !== null) {
 		let e = i.health > 25 ? ih : rh, t = i.health <= 15 ? 1 : eh(i.since?.health), n = r.get("cross")?.width ?? 0;
-		p("cross", Math.trunc(n / 2), f, e, t), h(i.health, n + Math.trunc(l / 2), f, e, t);
+		p("cross", Math.trunc(n / 2), f, e, t), h(i.health, n + Math.trunc(u / 2), f, e, t);
 	}
 	if (i.armor !== null) {
 		let e = Math.trunc(s / 5), t = i.helmet ? "suithelmet_full" : "suit_full", n = i.helmet ? "suithelmet_empty" : "suit_empty", a = r.get(t)?.height ?? 0, o = eh(i.since?.armor);
@@ -17278,23 +17279,23 @@ var Kp = class e {
 			let e = n / 40 + .1;
 			Math.floor(i.time / e) % 2 == 0 && (a = ah);
 		}
-		let o = r.get("stopwatch")?.width ?? 0, u = Math.trunc(l / 2), f = Math.trunc((s - (o + 4 * l + u)) / 2), h = Math.trunc(c - 1.5 * d);
+		let o = r.get("stopwatch")?.width ?? 0, c = Math.trunc(u / 2), f = Math.trunc((s - (o + 4 * u + c)) / 2), h = Math.trunc(l - 1.5 * d);
 		p("stopwatch", f, h, a), f = g(t, f + o, h, 2, t >= 10, a);
-		let _ = f + Math.trunc(u / 2);
-		m(_, h + Math.trunc(d / 4), 2, 2, a, oh * oh), m(_, h + d - Math.trunc(d / 4), 2, 2, a, oh * oh), g(n, f + u, h, 2, !0, a);
+		let _ = f + Math.trunc(c / 2);
+		m(_, h + Math.trunc(d / 4), 2, 2, a, oh * oh), m(_, h + d - Math.trunc(d / 4), 2, 2, a, oh * oh), g(n, f + c, h, 2, !0, a);
 	}
 	if (i.ammo && i.weapon) {
 		let e = `ammo_${i.weapon}`, t = r.get(e), n = t?.width ?? 0, a = i.since?.ammo, o = a === void 0 ? oh : Math.trunc(Math.max(100, 200 - $m * a)) / 255, c;
-		if (i.ammo.clip < 0) c = s - 4 * l - n;
+		if (i.ammo.clip < 0) c = s - 4 * u - n;
 		else {
-			c = s - 8 * l - n, c = h(i.ammo.clip, c, f, ih, o);
-			let e = Math.trunc(l / 10);
-			c += Math.trunc(l / 2), m(c, f, e, d, ih, o), c += e + Math.trunc(l / 2);
+			c = s - 8 * u - n, c = h(i.ammo.clip, c, f, ih, o);
+			let e = Math.trunc(u / 10);
+			c += Math.trunc(u / 2), m(c, f, e, d, ih, o), c += e + Math.trunc(u / 2);
 		}
 		c = h(i.ammo.reserve, c, f, ih, o), p(e, c, f - Math.trunc((t?.height ?? 0) / 8), ih, o);
 	}
 	if (i.money !== null) {
-		let e = r.get("dollar"), t = e?.width ?? 0, n = (e) => Math.max(5, String(Math.max(0, Math.floor(e))).length), a = s - t * 7, o = c - 3 * d, u = i.since?.money, f = i.moneyDelta ?? 0, h = u === void 0 ? 1 : Math.min(1, Math.max(0, u / th)), _ = ih;
+		let e = r.get("dollar"), t = e?.width ?? 0, n = (e) => Math.max(5, String(Math.max(0, Math.floor(e))).length), a = s - t * 7, o = l - 3 * d, c = i.since?.money, f = i.moneyDelta ?? 0, h = c === void 0 ? 1 : Math.min(1, Math.max(0, c / th)), _ = ih;
 		if (h < 1 && f !== 0) {
 			_ = f > 0 ? [
 				Math.trunc(h * ih[0]),
@@ -17305,10 +17306,10 @@ var Kp = class e {
 				Math.trunc(ah[1] + h * (ih[1] - ah[1])),
 				Math.trunc(ah[2] - h * ah[2])
 			];
-			let r = Math.abs(f), i = n(r), s = a - (i - 5) * l, c = Math.trunc(o - (e?.height ?? 0) * 1.5), u = f > 0 ? nh : ah, v = Math.trunc(255 - h * 255) / 255;
-			p(f > 0 ? "plus" : "minus", s, c, u, v), g(r, s + t, c, i, !1, u, v), m(s + Math.trunc(t / 4), c + Math.trunc(d / 4), 2, 2, u, v * v);
+			let r = Math.abs(f), i = n(r), s = a - (i - 5) * u, c = Math.trunc(o - (e?.height ?? 0) * 1.5), l = f > 0 ? nh : ah, v = Math.trunc(255 - h * 255) / 255;
+			p(f > 0 ? "plus" : "minus", s, c, l, v), g(r, s + t, c, i, !1, l, v), m(s + Math.trunc(t / 4), c + Math.trunc(d / 4), 2, 2, l, v * v);
 		}
-		let v = Math.trunc(255 - h * 155) / 255, y = n(i.money), b = a - (y - 5) * l;
+		let v = Math.trunc(255 - h * 155) / 255, y = n(i.money), b = a - (y - 5) * u;
 		p("dollar", b, o, _, v), g(i.money, b + t, o, y, !1, _, v), m(b + Math.trunc(t / 4), o + Math.trunc(d / 4), 2, 2, _, v * v);
 	}
 	let _ = rh;
@@ -18883,10 +18884,10 @@ var Kp = class e {
 		return this.players.get(e)?.look ?? null;
 	}
 }, D_ = (e, t, n, r, i = {}) => {
-	let a = u(n), o = Math.round(t / a), s = Math.round(n / a), c = Math.trunc(o / 2), l = Math.trunc(s / 2), { distance: d, length: f } = r, [p, m, h] = i.color ?? s_;
+	let a = c(n), o = Math.round(t / a), s = Math.round(n / a), l = Math.trunc(o / 2), u = Math.trunc(s / 2), { distance: d, length: f } = r, [p, m, h] = i.color ?? s_;
 	e.save(), e.globalCompositeOperation = i.translucent === !1 ? "source-over" : "lighter", e.globalAlpha = Math.min(1, Math.max(0, r.alpha / 255)), e.fillStyle = `rgb(${p}, ${m}, ${h})`;
 	let g = (t, n, r, i) => e.fillRect(Math.trunc(t) * a, Math.trunc(n) * a, r * a, i * a);
-	g(c - d - f + 1, l, f, 1), g(c + d, l, f, 1), g(c, l - d - f + 1, 1, f), g(c, l + d, 1, f), e.restore();
+	g(l - d - f + 1, u, f, 1), g(l + d, u, f, 1), g(l, u - d - f + 1, 1, f), g(l, u + d, 1, f), e.restore();
 }, O_ = (e) => {
 	let t = new Uint8Array(e);
 	if (t.length < 18) return null;
@@ -18932,31 +18933,31 @@ var Kp = class e {
 }, M_ = (e, t, n) => {
 	let r = t / 2, i = n / 2, a = Math.min(t, n) / 2;
 	e.fillStyle = "#000", e.beginPath(), e.rect(0, 0, t, n), e.arc(r, i, a, 0, Math.PI * 2, !0), e.fill("evenodd");
-	let o = Math.max(1, Math.round(u(n)));
+	let o = Math.max(1, Math.round(c(n)));
 	e.fillRect(0, Math.round(i - o / 2), t, o), e.fillRect(Math.round(r - o / 2), 0, o, n);
 }, N_ = (e, t, n, r = null, i = null) => {
 	if (e.save(), !r || !r.pieces && !r.arcs) {
 		M_(e, t, n), e.restore();
 		return;
 	}
-	let a = u(n), o = Math.round(t / a), s = Math.round(n / a);
+	let a = c(n), o = Math.round(t / a), s = Math.round(n / a);
 	e.fillStyle = "#000", e.imageSmoothingEnabled = !Number.isInteger(a);
-	let c = (t, n, r, i = t.width, o = t.height) => e.drawImage(t.image, n * a, r * a, i * a, o * a), l = (t, n, r, i) => {
+	let l = (t, n, r, i = t.width, o = t.height) => e.drawImage(t.image, n * a, r * a, i * a, o * a), u = (t, n, r, i) => {
 		r > 0 && i > 0 && e.fillRect(t * a, n * a, r * a, i * a);
 	}, d = r.zoom.get(i ?? "") ?? r.zoom.get("awp") ?? r.zoom.values().next().value, f = () => {
-		d && c(d, Math.trunc((o - d.width) / 2), Math.trunc((s - d.height) / 2));
+		d && l(d, Math.trunc((o - d.width) / 2), Math.trunc((s - d.height) / 2));
 	};
 	if (r.pieces) {
 		let t = Math.trunc((o - A_) / 2);
 		for (let e of k_) {
 			let n = r.pieces.get(e);
-			n && c(n, t + j_[e][0], j_[e][1]);
+			n && l(n, t + j_[e][0], j_[e][1]);
 		}
-		l(0, 0, t, s), l(t + A_, 0, o - t - A_, s), f(), e.restore();
+		u(0, 0, t, s), u(t + A_, 0, o - t - A_, s), f(), e.restore();
 		return;
 	}
 	let p = r.arcs, m = (o - s) / 2, h = m + s, g = o / 2, _ = s / 2;
-	e.imageSmoothingEnabled = !0, c(p[0], m, 0, g - m, _), c(p[1], g, 0, h - g, _), c(p[2], g, _, h - g, s - _), c(p[3], m, _, g - m, s - _), l(0, 0, m + 2, s), l(h, 0, o - h, s), l(m, _ + 1, h - m, 1), l(g - 1, 0, 1, s), e.imageSmoothingEnabled = !Number.isInteger(a), f(), e.restore();
+	e.imageSmoothingEnabled = !0, l(p[0], m, 0, g - m, _), l(p[1], g, 0, h - g, _), l(p[2], g, _, h - g, s - _), l(p[3], m, _, g - m, s - _), u(0, 0, m + 2, s), u(h, 0, o - h, s), u(m, _ + 1, h - m, 1), u(g - 1, 0, 1, s), e.imageSmoothingEnabled = !Number.isInteger(a), f(), e.restore();
 }, P_ = {
 	ct: "#9acdff",
 	terrorist: "#ff3f3f"
@@ -18988,30 +18989,30 @@ var Kp = class e {
 	240,
 	10
 ], B_ = 32, V_ = 20, H_ = 10, U_ = (e, t, n, r, i, a) => {
-	let o = u(n), s = Math.round(t / o), c = (t, n, r, i) => a.face.draw(e, t, n * o, r * o, {
+	let o = c(n), s = Math.round(t / o), l = (t, n, r, i) => a.face.draw(e, t, n * o, r * o, {
 		color: i,
 		scale: o,
 		blend: a.blend,
 		shadow: a.shadow
 	}) / o;
 	r.slice(-4).forEach((t, n) => {
-		let r = (a.legacy ? V_ : B_) + 2 + 20 * n, l = t.headshot ? i.get("d_headshot") : void 0, u = a.legacy && l ? void 0 : i.get(Fn(t.weapon)) ?? i.get("d_skull"), d = t.killerIndex === t.victimIndex || t.killerIndex === 0 || !t.killerName, f = s - a.face.width(t.victimName) - (u?.width ?? 0) - (l?.width ?? 0);
-		d || (f -= 5 + a.face.width(t.killerName), f += 5 + c(t.killerName, f, r, t.killerTeam ? F_[t.killerTeam] : I_));
+		let r = (a.legacy ? V_ : B_) + 2 + 20 * n, c = t.headshot ? i.get("d_headshot") : void 0, u = a.legacy && c ? void 0 : i.get(Fn(t.weapon)) ?? i.get("d_skull"), d = t.killerIndex === t.victimIndex || t.killerIndex === 0 || !t.killerName, f = s - a.face.width(t.victimName) - (u?.width ?? 0) - (c?.width ?? 0);
+		d || (f -= 5 + a.face.width(t.killerName), f += 5 + l(t.killerName, f, r, t.killerTeam ? F_[t.killerTeam] : I_));
 		let p = t.teamKill ? z_ : R_;
 		e.save(), e.globalCompositeOperation = "lighter", e.globalAlpha = 1, e.imageSmoothingEnabled = !Number.isInteger(o);
-		for (let t of [u, l]) t && (e.drawImage(lh(t, p), f * o, r * o, t.width * o, t.height * o), f += t.width);
-		e.restore(), c(t.victimName, f, r, t.victimTeam ? F_[t.victimTeam] : I_);
+		for (let t of [u, c]) t && (e.drawImage(lh(t, p), f * o, r * o, t.width * o, t.height * o), f += t.width);
+		e.restore(), l(t.victimName, f, r, t.victimTeam ? F_[t.victimTeam] : I_);
 	});
 }, W_ = (e, t, n, r) => {
-	let i = u(t), a = Math.round(t / i), o = (t, n, a, o) => r.face.draw(e, t, n * i, a * i, {
+	let i = c(t), a = Math.round(t / i), o = (t, n, a, o) => r.face.draw(e, t, n * i, a * i, {
 		color: o,
 		scale: i,
 		blend: r.blend,
 		shadow: r.shadow
-	}) / i, s = r.face.height, c = a - 60 - s * 6;
+	}) / i, s = r.face.height, l = a - 60 - s * 6;
 	for (let e of n.slice(-5)) {
 		let t = H_, n = e.senderName ? e.text.indexOf(e.senderName) : -1;
-		n >= 0 ? (n > 0 && (t += o(e.text.slice(0, n), t, c, L_)), t += o(e.senderName, t, c, e.senderTeam ? F_[e.senderTeam] : I_), o(e.text.slice(n + e.senderName.length), t, c, L_)) : o(e.text, t, c, L_), c += s;
+		n >= 0 ? (n > 0 && (t += o(e.text.slice(0, n), t, l, L_)), t += o(e.senderName, t, l, e.senderTeam ? F_[e.senderTeam] : I_), o(e.text.slice(n + e.senderName.length), t, l, L_)) : o(e.text, t, l, L_), l += s;
 	}
 }, G_ = {
 	ace: "ACE",
@@ -19545,7 +19546,7 @@ var Qv = class e {
 	watermark;
 	currentClip = -1;
 	cameraView = "first";
-	planting = new c();
+	planting = new h();
 	lastDemoTime = 0;
 	get roster() {
 		return vr(this.session.matchEvents, this.lastDemoTime);
@@ -19803,7 +19804,7 @@ var Qv = class e {
 		let a = t >= 0 ? this.clips[t] : null;
 		if (t !== this.currentClip || e < this.lastDemoTime) {
 			let t = Math.max(0, Math.min(n, e) - Jv), a = Math.min(this.roundStarts.get(r) ?? t, t);
-			this.planting = new c(), this.ammo = new Wm(), this.damageHits = [], this.lastHealth = null, this.lastShotAt.clear(), this.scene.clearHoles(), this.session.seek(a), await this.scene.prepare(this.session.sample(a), this.followed);
+			this.planting = new h(), this.ammo = new Wm(), this.damageHits = [], this.lastHealth = null, this.lastShotAt.clear(), this.scene.clearHoles(), this.session.seek(a), await this.scene.prepare(this.session.sample(a), this.followed);
 			for (let e = a; e < t; e += Yv) this.track(this.session.sample(e));
 			this.scene.placeHoles();
 			for (let n = t; n < e; n += Xv) {
@@ -19814,25 +19815,25 @@ var Qv = class e {
 		}
 		let o = this.session.sample(e);
 		this.track(o);
-		let s = this.pictureSeat.at(o.players, this.followed, e), d = s !== this.followed;
+		let s = this.pictureSeat.at(o.players, this.followed, e), l = s !== this.followed;
 		await this.scene.prepare(o, s), this.scene.render(o, s, Math.max(e - this.lastDemoTime, 0)), this.lastDemoTime = e, this.lastDrawn = {
 			sample: o,
 			eyes: s
 		};
-		let { width: f, height: p } = this.canvas;
-		this.context.drawImage(this.glCanvas, 0, 0, f, p);
-		let m = o.players.find((e) => e.entityIndex === s), h = m?.alive ? Vm(m.weaponModel) : null, _ = d ? null : this.hudOverrides?.(e) ?? null, v = d ? null : this.ammo.get(h), y = this.cameraView === "first", x = !this.spectator && this.cameraView !== "free", S = y && Ug(m) <= 40;
-		S && N_(this.context, f, p, this.scopeArt, h), this.rows = this.spectator ? Kv(this.context, f, p, this.spectatorData(o, e, r, s), this.killIcons, this.scene.radar()) : [];
-		let w = _?.health ?? (m ? m.alive ? o.hud.health[s] ?? 100 : 0 : null), T = v ? {
+		let { width: u, height: d } = this.canvas;
+		this.context.drawImage(this.glCanvas, 0, 0, u, d);
+		let f = o.players.find((e) => e.entityIndex === s), p = f?.alive ? Vm(f.weaponModel) : null, _ = l ? null : this.hudOverrides?.(e) ?? null, v = l ? null : this.ammo.get(p), y = this.cameraView === "first", x = !this.spectator && this.cameraView !== "free", S = y && Ug(f) <= 40;
+		S && N_(this.context, u, d, this.scopeArt, p), this.rows = this.spectator ? Kv(this.context, u, d, this.spectatorData(o, e, r, s), this.killIcons, this.scene.radar()) : [];
+		let w = _?.health ?? (f ? f.alive ? o.hud.health[s] ?? 100 : 0 : null), T = v ? {
 			clip: _?.clip ?? v.clip,
 			reserve: _?.reserve ?? v.reserve
-		} : d ? null : Um(h), E = this.hudFlashes, D = {
+		} : l ? null : Um(p), E = this.hudFlashes, D = {
 			health: E.health.since(w, e, s),
 			armor: E.armor.since(_?.armor ?? null, e, s),
-			ammo: E.ammo.since(T ? T.clip : null, e, `${s}:${h}`),
+			ammo: E.ammo.since(T ? T.clip : null, e, `${s}:${p}`),
 			money: E.money.since(_?.money ?? null, e, s)
 		};
-		x && uh(this.context, f, p, this.killIcons, {
+		x && uh(this.context, u, d, this.killIcons, {
 			health: w,
 			armor: _?.armor ?? null,
 			helmet: _?.helmet ?? !1,
@@ -19840,10 +19841,10 @@ var Qv = class e {
 			ammo: T,
 			since: D,
 			moneyDelta: E.money.delta,
-			weapon: h,
+			weapon: p,
 			roundTimeLeft: o.hud.roundTimeLeft,
 			bombPlanted: o.hud.bombPlanted,
-			damage: m?.alive && !d ? Jm(this.damageHits, e) : [
+			damage: f?.alive && !l ? Jm(this.damageHits, e) : [
 				0,
 				0,
 				0,
@@ -19851,16 +19852,16 @@ var Qv = class e {
 			],
 			time: e
 		});
-		let O = m ? Tn(m.model) : null;
-		if (x && this.radarSprite && m?.alive && O) {
+		let O = f ? Tn(f.model) : null;
+		if (x && this.radarSprite && f?.alive && O) {
 			let t = (e) => ({
 				x: e.origin[0],
 				y: e.origin[1],
 				z: e.origin[2]
 			}), n = o.objects.find((e) => /\/w_(?:backpack|c4)\.mdl$/.test(e.model));
-			Tv(this.context, u(p), this.radarSprite, {
-				viewer: t(m.transform),
-				viewYaw: m.transform.angles[1],
+			Tv(this.context, c(d), this.radarSprite, {
+				viewer: t(f.transform),
+				viewYaw: f.transform.angles[1],
 				viewerTeam: O,
 				teammates: o.players.filter((e) => e.entityIndex !== s && Tn(e.model) === O).map((e) => ({
 					...t(e.transform),
@@ -19874,23 +19875,23 @@ var Qv = class e {
 				time: e
 			});
 		}
-		x && y && m?.alive && !d && l(this.context, f, p, this.planting.at(e));
-		let k = x && y && m?.alive ? this.scene.blindness(e) : null;
-		Nv(this.context, f, p, this.scene.allyTags(o, s, f, p), this.killIcons), k && Ev(this.context, f, p, k, this.scene.whiteout(e));
+		x && y && f?.alive && !l && g(this.context, u, d, this.planting.at(e));
+		let k = x && y && f?.alive ? this.scene.blindness(e) : null;
+		Nv(this.context, u, d, this.scene.allyTags(o, s, u, d), this.killIcons), k && Ev(this.context, u, d, k, this.scene.whiteout(e));
 		let A = o.roundMvp;
-		for (let t of o.hudTexts) g(this.context, f, p, this.messageFace, t, e, A && t.channel === A.channel ? this.text.roundMvp?.(A) ?? C(A) : void 0);
+		for (let t of o.hudTexts) m(this.context, u, d, this.messageFace, t, e, A && t.channel === A.channel ? this.text.roundMvp?.(A) ?? C(A) : void 0);
 		let j = o.announcement;
 		if (j) {
 			let t = this.text.announcement?.(j.token) ?? j.text;
-			b(this.context, f, p, t, j.expiresAt - e, this.legacyGame ? this.consoleText : null);
+			b(this.context, u, d, t, j.expiresAt - e, this.legacyGame ? this.consoleText : null);
 		}
-		q_(this.context, f, p, o, {
+		q_(this.context, u, d, o, {
 			clip: a,
 			roundLabel: this.roundLabels.get(r) ?? r,
-			playerName: d && m?.name ? m.name : this.playerName,
+			playerName: l && f?.name ? f.name : this.playerName,
 			index: i + 1,
 			total: this.clips.length
-		}, this.watermark, this.killIcons, this.labels && !this.spectator, y && !S && y_(h), this.consoleText, this.crosshairs.look(s) ?? C_(h)), x && this.consoleText && W_(this.context, p, o.chatMessages, this.consoleText);
+		}, this.watermark, this.killIcons, this.labels && !this.spectator, y && !S && y_(p), this.consoleText, this.crosshairs.look(s) ?? C_(p)), x && this.consoleText && W_(this.context, d, o.chatMessages, this.consoleText);
 	}
 	lastDrawn = null;
 	hudFlashes = {

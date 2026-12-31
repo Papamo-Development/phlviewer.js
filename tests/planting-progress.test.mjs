@@ -28,18 +28,18 @@ test('cancelling, dying, completion, changing players and seeking cannot retain 
   }
 })
 
-test('the rail draws without HUD sprites and clamps malformed fill values', () => {
+test('the bar is the game\'s: half the screen wide, 64 pixels below the middle, a six-pixel fill', () => {
   const fills = []
-  const ctx = { save() {}, restore() {}, strokeRect() {}, fillRect(...args) { fills.push(args) } }
-  drawPlantingProgress(ctx, 1280, 720, null)
+  const ctx = { save() {}, restore() {}, fillRect(...args) { fills.push(args) } }
+  drawPlantingProgress(ctx, 640, 480, null)
   assert.equal(fills.length, 0)
-  drawPlantingProgress(ctx, 1280, 720, 0.5)
-  assert.equal(fills.length, 2)
-  assert.equal(fills[0][3], 6)
-  assert.equal(fills[1][3], 3)
-  assert.equal(fills[1][2], (fills[0][2] - 6) / 2)
+  drawPlantingProgress(ctx, 640, 480, 0.5)
+  assert.deepEqual(fills[0], [162, 306, 158, 6])
+  assert.deepEqual(fills.slice(1), [[161, 304, 319, 1], [160, 304, 1, 9], [479, 305, 1, 9], [160, 313, 319, 1]])
+  fills.length = 0
+  drawPlantingProgress(ctx, 640, 480, 7)
+  assert.equal(fills[0][2], 316)
 })
-
 
 test("the report's late placement pose still shows progress at 549.244 seconds", () => {
   const p = new PlantingProgress()

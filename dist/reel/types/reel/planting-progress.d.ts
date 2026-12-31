@@ -10,6 +10,12 @@ export declare class PlantingProgress {
     at(time: number): number | null;
 }
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-/** The game's centred orange progress rail, included in playback and export. */
+/**
+ * The game's progress bar, measured on real CS 1.6 and CS 1.3 footage: a box a
+ * quarter of the screen in and 64 pixels below the middle, half the screen
+ * wide and 10 pixels tall, with a one-pixel outline and a six-pixel fill two
+ * pixels inside it. Both are added to the picture (no dark backing), the
+ * outline fainter than the fill. Laid out on the HUD's 480 pixel tall screen.
+ */
 export declare function drawPlantingProgress(context: Context, width: number, height: number, progress: number | null): void;
 export {};

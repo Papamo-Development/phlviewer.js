@@ -1,1 +1,1 @@
-export declare const getSpectatorEyeHeight: (solid: number | undefined, useHull: number | undefined) => 20 | 12 | -8;
+export declare const getSpectatorEyeHeight: (solid: number | undefined, useHull: number | undefined) => 12 | 20 | -8;

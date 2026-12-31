@@ -1,3 +1,5 @@
+import { HUD_SCREEN_HEIGHT, hudScale } from './hud-text.ts'
+
 /** Planting is a three-second action in both CS 1.3 and CS 1.6.
  * HLTV does not receive the planter's private BarTime message. Its player
  * animation does record the action; holding C4 alone never starts the bar.
@@ -27,22 +29,32 @@ export class PlantingProgress {
 
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 
-/** The game's centred orange progress rail, included in playback and export. */
+/**
+ * The game's progress bar, measured on real CS 1.6 and CS 1.3 footage: a box a
+ * quarter of the screen in and 64 pixels below the middle, half the screen
+ * wide and 10 pixels tall, with a one-pixel outline and a six-pixel fill two
+ * pixels inside it. Both are added to the picture (no dark backing), the
+ * outline fainter than the fill. Laid out on the HUD's 480 pixel tall screen.
+ */
 export function drawPlantingProgress(context: Context, width: number, height: number, progress: number | null): void {
   if (progress === null || !Number.isFinite(progress)) return
-  const scale = height / 480
-  const w = Math.min(width * 0.6, 300 * scale)
-  const h = Math.max(3, 4 * scale)
-  const edge = Math.max(1, scale)
-  const x = (width - w) / 2
-  const y = height * 0.6
+  const scale = hudScale(height)
+  const screenWidth = Math.round(width / scale)
+  const x = Math.trunc(screenWidth / 4)
+  const y = Math.trunc(HUD_SCREEN_HEIGHT / 2) + 64
+  const wide = Math.trunc(screenWidth / 2)
+  const tall = 10
+  const fill = (left: number, top: number, w: number, h: number) =>
+    context.fillRect(left * scale, top * scale, w * scale, h * scale)
   context.save()
-  context.fillStyle = 'rgba(0,0,0,0.65)'
-  context.fillRect(x, y, w, h)
-  context.strokeStyle = 'rgb(255,160,0)'
-  context.lineWidth = edge
-  context.strokeRect(x, y, w, h)
-  context.fillStyle = 'rgb(255,160,0)'
-  context.fillRect(x + edge * 2, y + edge, Math.max(0, w - edge * 4) * Math.max(0, Math.min(1, progress)), Math.max(0, h - edge * 2))
+  context.globalCompositeOperation = 'lighter'
+  context.fillStyle = 'rgb(255, 160, 0)'
+  context.globalAlpha = 160 / 255
+  fill(x + 2, y + 2, Math.max(0, Math.min(1, progress)) * (wide - 4), tall - 4)
+  context.globalAlpha = 100 / 255
+  fill(x + 1, y, wide - 1, 1)
+  fill(x, y, 1, tall - 1)
+  fill(x + wide - 1, y + 1, 1, tall - 1)
+  fill(x, y + tall - 1, wide - 1, 1)
   context.restore()
 }
