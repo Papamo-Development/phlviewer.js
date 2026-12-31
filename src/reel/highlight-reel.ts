@@ -31,7 +31,7 @@ import { ReelScene, SCOPE_FOV, viewFov } from './reel-scene.ts'
 import { drawChat, drawHud, drawScope, hasCrosshair } from './reel-hud.ts'
 import { CrosshairTracker, restingCrosshair, type ScopeArt } from './crosshair.ts'
 import { loadScopeArt } from './scope-art.ts'
-import { drawAnnouncement } from './announcement.ts'
+import { drawAnnouncement, roundMvpLines } from './announcement.ts'
 import { consoleText, hudMessageFace, loadHudFonts, type ConsoleText, type HudFonts, type TextFace } from './hud-font.ts'
 import { drawHudText, hudScale } from './hud-text.ts'
 import { drawNativeRadar, loadNativeRadar, type NativeRadarSprite } from './native-radar.ts'
@@ -817,7 +817,7 @@ export class HighlightReel {
     // The server's messages, drawn as the game draws them; the round's MVP in the page's language.
     const mvp = sample.roundMvp
     for (const text of sample.hudTexts)
-      drawHudText(this.context, width, height, this.messageFace, text, demoTime, mvp && text.channel === mvp.channel ? this.text.roundMvp?.(mvp) : undefined)
+      drawHudText(this.context, width, height, this.messageFace, text, demoTime, mvp && text.channel === mvp.channel ? (this.text.roundMvp?.(mvp) ?? roundMvpLines(mvp)) : undefined)
     const announcement = sample.announcement
     if (announcement) {
       const words = this.text.announcement?.(announcement.token) ?? announcement.text

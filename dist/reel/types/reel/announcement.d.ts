@@ -18,5 +18,5 @@ export type RoundMvp = {
 };
 /** Reads the server's three-line message; null for any other text on the HUD. */
 export declare const parseRoundMvp: (text: string) => RoundMvp | null;
-/** The message in English, as the server words it. */
+/** The message in English, with the winning side spelled out. */
 export declare const roundMvpLines: (mvp: RoundMvp) => string[];

@@ -139,6 +139,25 @@ const roundMvpAt = (texts: ReplayState['hudTexts'], time: number): ReplayFrameSa
   return null
 }
 
+/** The game's own "Terrorists Win!" and "Counter-Terrorists Win!" centre texts. */
+const WIN_TOKENS = new Set(['#Terrorists_Win', '#CTs_Win'])
+/** A centre text lasts this long, and the MVP message follows a win within this. */
+const ANNOUNCEMENT_SECONDS = 3
+const MVP_FOLLOWS_WITHIN = 0.3
+
+/**
+ * The centre text to show. A server that sends the MVP message hides the
+ * game's win text from its players, so a recording that has shown an MVP
+ * message does not get the win text either; before the first one, the win
+ * text waits a moment for the MVP message that would replace it.
+ */
+const announcementAt = (state: ReplayState, time: number): ReplayFrameSample['announcement'] => {
+  const announcement = state.hudMessages.find((message) => message.expiresAt > time) ?? null
+  if (!announcement || !WIN_TOKENS.has(announcement.token)) return announcement
+  if (time < announcement.expiresAt - ANNOUNCEMENT_SECONDS + MVP_FOLLOWS_WITHIN) return null
+  return Object.values(state.hudTexts).some(({ text }) => parseRoundMvp(text)) ? null : announcement
+}
+
 /**
  * Plays a parsed demo forward in time. Seeking restores the nearest ten-second
  * chunk snapshot and replays frames up to the target, so a clip can start
@@ -490,7 +509,7 @@ export class ReplaySession {
       chatMessages: state.chatMessages.filter((message) => message.expiresAt >= time),
       hudTexts: Object.values(state.hudTexts).filter((text) => text.startedAt <= time && text.expiresAt >= time),
       roundMvp: roundMvpAt(state.hudTexts, time),
-      announcement: state.hudMessages.find((message) => message.expiresAt > time) ?? null,
+      announcement: announcementAt(state, time),
       hud: {
         health: { ...state.hud.health },
         scores: { ...state.hud.scores },

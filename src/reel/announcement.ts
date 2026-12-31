@@ -87,9 +87,9 @@ export const parseRoundMvp = (text: string): RoundMvp | null => {
   return match && { side: match[1] === 'CT' ? 'ct' : 'terrorist', player: match[2], award: match[3], value: Number(match[4]) }
 }
 
-/** The message in English, as the server words it. */
+/** The message in English, with the winning side spelled out. */
 export const roundMvpLines = (mvp: RoundMvp): string[] => [
-  `${mvp.side === 'ct' ? 'CT' : 'T'} win`,
+  mvp.side === 'ct' ? 'Counter Terrorist Win' : 'Terrorist Win',
   `MVP: ${mvp.player}`,
   `${mvp.award} (${mvp.value})`
 ]

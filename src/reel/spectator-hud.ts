@@ -178,8 +178,8 @@ export const drawSpectatorHud = (
   context.textAlign = 'center'
   context.fillStyle = '#ffffff'
   context.font = `700 ${13 * unit}px ${FONT}`
-  context.fillText('CT', barLeft + wing * 0.42, barTop + barHeight / 2)
-  context.fillText('T', barLeft + wing + middle + wing * 0.58, barTop + barHeight / 2)
+  context.fillText('COUNTER-TERRORISTS', barLeft + wing * 0.42, barTop + barHeight / 2, wing * 0.72)
+  context.fillText('TERRORISTS', barLeft + wing + middle + wing * 0.58, barTop + barHeight / 2, wing * 0.72)
   context.font = `700 ${24 * unit}px ${FONT}`
   context.fillStyle = 'rgb(96, 150, 255)'
   context.fillText(String(data.score.ct), barLeft + wing - 22 * unit, barTop + barHeight / 2 + unit)

@@ -91,7 +91,7 @@ test('the MVP is read from the server message, and other HUD text is left alone'
   const text = 'CT win\nMVP: a (b) c\nPain Train - damage (218)'
   const mvp = parseRoundMvp(text)
   assert.deepEqual(mvp, { side: 'ct', player: 'a (b) c', award: 'Pain Train - damage', value: 218 })
-  assert.equal(roundMvpLines(mvp).join('\n'), text)
+  assert.equal(roundMvpLines(mvp).join('\n'), text.replace('CT win', 'Counter Terrorist Win'))
   assert.equal(parseRoundMvp('Type /ready\nMVP: x\nQuad (4)'), null)
   assert.equal(parseRoundMvp('WARMUP'), null)
 })
