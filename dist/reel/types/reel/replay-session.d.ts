@@ -4,6 +4,7 @@ import { type EntityTransform } from '../Replay/EntityTransform.ts';
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts';
 export { eyeHeight, viewPitchFromEntity } from './view-angles.ts';
 import { type KnifeAttack } from './knife-attacks.ts';
+import { type ComingBodySequence } from './body-scout.ts';
 export type ReplayPlayerFrame = {
     entityIndex: number;
     name: string;
@@ -92,6 +93,8 @@ export type ReplayFrameSample = {
     shots: ReplayShot[];
     /** Knife animations inferred from the server's recorded attack sounds. */
     knifeAttacks: KnifeAttack[];
+    /** Body animations that start within the next moments, oldest first; see `BodyScout`. */
+    comingBodies: ComingBodySequence[];
     deathNotices: ReplayState['deathNotices'];
     /** Chat lines still on the screen, oldest first. */
     chatMessages: ReplayState['chatMessages'];
@@ -143,6 +146,7 @@ export declare class ReplaySession {
     private readonly customMessages;
     private soundRecorder;
     private readonly knifeAttacks;
+    private scout;
     private constructor();
     static fromBuffer(buffer: ArrayBuffer): ReplaySession;
     /**

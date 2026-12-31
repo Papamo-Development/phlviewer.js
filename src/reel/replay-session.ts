@@ -12,6 +12,7 @@ import { teamOfModel } from './effect-rules.ts'
 export { eyeHeight, viewPitchFromEntity } from './view-angles.ts'
 import { heldModelOf, likelyWeapon, skinHeldModels, type SlotShot } from './held-weapon.ts'
 import { KnifeAttacks, type KnifeAttack } from './knife-attacks.ts'
+import { BodyScout, type ComingBodySequence } from './body-scout.ts'
 
 
 type ParsedReplay = {
@@ -113,6 +114,8 @@ export type ReplayFrameSample = {
   shots: ReplayShot[]
   /** Knife animations inferred from the server's recorded attack sounds. */
   knifeAttacks: KnifeAttack[]
+  /** Body animations that start within the next moments, oldest first; see `BodyScout`. */
+  comingBodies: ComingBodySequence[]
   deathNotices: ReplayState['deathNotices']
   /** Chat lines still on the screen, oldest first. */
   chatMessages: ReplayState['chatMessages']
@@ -192,6 +195,7 @@ export class ReplaySession {
   private readonly customMessages: any
   private soundRecorder: ReplaySoundMessage[] | null = null
   private readonly knifeAttacks = new KnifeAttacks()
+  private scout: BodyScout | null = null
 
   private constructor(parsed: ParsedReplay) {
     this.parsed = parsed
@@ -416,6 +420,14 @@ export class ReplaySession {
       (frameReader: Reader) => this.decode(frameReader)
     )
     cursor.seek({ mapIndex, chunkIndex, offset: reader.tell() })
+    // The scout reads ahead on its own copy; its frames record no sounds.
+    const ahead = new ReplayFrameCursor(
+      maps,
+      (buffer) => new Reader(buffer),
+      (frameReader: Reader) => Replay.readFrame(frameReader, this.parsed.deltaDecoders, this.customMessages)
+    )
+    ahead.seek({ mapIndex, chunkIndex, offset: reader.tell() })
+    this.scout = new BodyScout(state.clone(), maps, () => ahead.read())
     this.state = state
     const objectModels = maps.map((map: any) => new Set<number>(
       (map.resources?.models ?? [])
@@ -515,6 +527,7 @@ export class ReplaySession {
       shooters: [...shooters],
       shots,
       knifeAttacks: this.knifeAttacks.take(time),
+      comingBodies: this.scout?.ahead(time) ?? [],
       deathNotices: state.deathNotices.filter((notice) => notice.expiresAt >= time),
       chatMessages: state.chatMessages.filter((message) => message.expiresAt >= time),
       hudTexts: Object.values(state.hudTexts).filter((text) => text.startedAt <= time && text.expiresAt >= time),

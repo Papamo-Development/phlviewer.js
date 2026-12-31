@@ -108,6 +108,9 @@ const shotSequences = (variant: number): RegExp[] => [
   /^pressbutton/i
 ]
 const THROW_SEQUENCE = /^throw/i
+const PIN_SEQUENCE = /^pullpin/i
+/** The body's sequence when a grenade leaves the hand. */
+const BODY_THROWING = /(?:^|_)shoot_grenade$/i
 /** How long the game keeps an empty hand on screen after a throw before the next weapon. */
 const THROW_SECONDS = 0.5
 const ARM_SEQUENCE = /^pressbutton/i
@@ -520,7 +523,8 @@ export class ReelScene {
     shot: boolean,
     reload: boolean,
     knifeAttack: KnifeAttack | undefined,
-    bodyLabel: string
+    bodyLabel: string,
+    comingThrow: number | null
   ): void {
     const weapon = player?.alive ? player.weaponModel?.toLowerCase() : undefined
     if (weapon && !this.resolvedViewModels.has(weapon)) void this.resolveViewModel(weapon)
@@ -599,6 +603,19 @@ export class ReelScene {
       view.startedAt = time
       flash = sequenceMuzzleFlash(model.sequences[view.sequence])
     }
+    // The pin comes out before the throw, and only the throw is recorded: when
+    // one is coming, pull the pin so that it is out just as the arm swings.
+    if (comingThrow !== null && !shot) {
+      const pin = model.sequences.findIndex((sequence) => PIN_SEQUENCE.test(sequence.label))
+      const current = model.sequences[view.sequence]?.label ?? ''
+      if (pin >= 0 && !PIN_SEQUENCE.test(current) && !THROW_SEQUENCE.test(current)) {
+        const start = comingThrow - model.sequences[pin].frameCount / Math.max(model.sequences[pin].fps, 1)
+        if (time >= start) {
+          view.sequence = pin
+          view.startedAt = start
+        }
+      }
+    }
     // Arming the bomb: the keypad while the body arms it, then the hands set it
     // down. Letting go early returns to idle.
     if (ARM_SEQUENCE.test(model.sequences[view.sequence]?.label ?? '')) {
@@ -613,8 +630,9 @@ export class ReelScene {
     let description = model.sequences[view.sequence]
     let elapsed = time - view.startedAt
     const length = description ? description.frameCount / Math.max(description.fps, 1) : 0
-    // Single-shot animations fall back to idle once they have played.
-    if (description && !(description.flags & 1) && elapsed >= length) {
+    // Single-shot animations fall back to idle once they have played; a pulled
+    // pin stays out until the throw.
+    if (description && !(description.flags & 1) && elapsed >= length && !(PIN_SEQUENCE.test(description.label) && elapsed < length + 1)) {
       view.sequence = findSequence(model, IDLE_SEQUENCES)
       view.startedAt = view.startedAt + length
       description = model.sequences[view.sequence]
@@ -747,7 +765,10 @@ export class ReelScene {
     this.worldEffects().add(this.world, sample.effects, player?.alive ? (point) => this.view(point) : null, sample.time)
     this.worldEffects().update(sample.time)
     const knifeAttack = sample.knifeAttacks?.filter((attack) => attack.entityIndex === followed).pop()
-    this.updateViewModel(player, sample.time, dt, shot, startedReload, knifeAttack, label)
+    const comingThrow = sample.comingBodies?.find(
+      (body) => body.entityIndex === followed && BODY_THROWING.test(this.sequenceLabel(followed, body.sequence))
+    )
+    this.updateViewModel(player, sample.time, dt, shot, startedReload, knifeAttack, label, comingThrow?.time ?? null)
 
     // A scope or a rifle's zoom narrows the view through the player's eyes only.
     const fov = this.cameraMode === 'first' ? viewFov(player) : 90
