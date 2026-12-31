@@ -13,7 +13,7 @@ import {
 import { ReelAssets, viewModelMap, type GameFileSource } from './assets.ts'
 import { englishReelText, type ReelText } from './text.ts'
 import { END_CARD_SECONDS, drawEndCard, type EndCard } from './end-card.ts'
-import { serverArmor, serverAssists, serverHudOverrides, type ServerHudRow } from './server-hud.ts'
+import { serverArmor, serverAssists, serverHealth, serverHudOverrides, type ServerHudRow } from './server-hud.ts'
 import { mapWadNames, parseMap } from './world.ts'
 import { SKY_SIDES, buildSky, skyImagePaths } from './sky.ts'
 import { loadKillIcons, type KillIcons } from './kill-icons.ts'
@@ -184,6 +184,7 @@ export class HighlightReel {
   private assistRows: ServerHudRow[] | null = null
   private assistLookup: ((demoTime: number) => Map<number, number>) | null = null
   private armorLookup: ((demoTime: number) => Map<number, number>) | null = null
+  private healthLookup: ((demoTime: number) => Map<number, number>) | null = null
   private refollow: { candidates: ReturnType<typeof findHighlightCandidates>; maxClips: number; serverHud: ServerHudRow[] | null } | null = null
   /** Where the observer's HUD drew each player, in canvas pixels, for `playerAt`. */
   private rows: SpectatorRow[] = []
@@ -500,14 +501,15 @@ export class HighlightReel {
   }
 
   /** Recorded stats of every player at a demo time; unknown values stay absent. */
-  private serverStatsAt(demoTime: number): { assists: Map<number, number> | null; armor: Map<number, number> | null } {
+  private serverStatsAt(demoTime: number): { assists: Map<number, number> | null; armor: Map<number, number> | null; health: Map<number, number> | null } {
     const rows = this.refollow?.serverHud ?? null
     if (rows !== this.assistRows) {
       this.assistRows = rows
       this.assistLookup = rows ? serverAssists(rows, this.session.matchEvents.clock ?? []) : null
       this.armorLookup = rows ? serverArmor(rows, this.session.matchEvents.clock ?? []) : null
+      this.healthLookup = rows ? serverHealth(rows, this.session.matchEvents.clock ?? []) : null
     }
-    return { assists: this.assistLookup?.(demoTime) ?? null, armor: this.armorLookup?.(demoTime) ?? null }
+    return { assists: this.assistLookup?.(demoTime) ?? null, armor: this.armorLookup?.(demoTime) ?? null, health: this.healthLookup?.(demoTime) ?? null }
   }
 
   /**
@@ -608,7 +610,8 @@ export class HighlightReel {
     this.planting.update(sample.time, me?.entityIndex ?? null, me?.alive ?? false,
       me ? this.scene.sequenceLabel(this.followed, Number(me.entity.sequence)) : '', sample.hud.bombPlanted)
     if (!me) return
-    const health = sample.hud.health[this.followed] ?? null
+    // The server's log when it has health (CS 1.3 recordings carry none).
+    const health = this.hudOverrides?.(sample.time)?.health ?? sample.hud.health[this.followed] ?? null
     if (health !== null && this.lastHealth !== null && health < this.lastHealth) this.recordHit(sample, me)
     this.lastHealth = health
     const shots = sample.shots.filter((shot) => shot.entityIndex === this.followed && isFirearmEvent(shot.weapon)).length
@@ -902,13 +905,13 @@ export class HighlightReel {
         kills.set(event.killerSlot, (kills.get(event.killerSlot) ?? 0) + 1)
       }
     }
-    const { assists, armor } = this.serverStatsAt(demoTime)
+    const { assists, armor, health: loggedHealth } = this.serverStatsAt(demoTime)
     const players: SpectatorPlayer[] = [...seen]
       .sort(([left], [right]) => left - right)
       .map(([index, known]) => {
         const player = inFrame.get(index)
         const held = player?.alive ? weaponFromModel(player.weaponModel) : null
-        const health = sample.hud.health[index]
+        const health = loggedHealth?.get(index) ?? sample.hud.health[index]
         return {
           ref: known.ref,
           name: known.name,

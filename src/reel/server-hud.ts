@@ -96,17 +96,20 @@ export const serverHudOverrides = (
   }
 }
 
-/** Every slot's recorded armor at a playback time, including backward seeks. */
-export const serverArmor = (
+/** Every slot's recorded value of one column at a playback time, including backward seeks. */
+const serverColumn = (
   rows: ServerHudRow[],
-  clock: ServerClockSample[]
+  clock: ServerClockSample[],
+  column: (row: ServerHudRow) => number | null
 ): ((demoTime: number) => Map<number, number>) | null => {
   const slots = new Map<number, { time: number; armor: number }[]>()
   for (const row of rows) {
+    const value = column(row)
+    if (value === null) continue
     const time = demoTimeOfServerTime(clock, row.time)
     if (time === null) continue
     const entries = slots.get(row.slot) ?? []
-    entries.push({ time, armor: row.armor })
+    entries.push({ time, armor: value })
     slots.set(row.slot, entries)
   }
   if (!slots.size) return null
@@ -126,6 +129,12 @@ export const serverArmor = (
     return armor
   }
 }
+
+/** Every slot's recorded armor at a playback time. */
+export const serverArmor = (rows: ServerHudRow[], clock: ServerClockSample[]) => serverColumn(rows, clock, (row) => row.armor)
+
+/** Every slot's recorded health at a playback time; null when the log has none (an older match). */
+export const serverHealth = (rows: ServerHudRow[], clock: ServerClockSample[]) => serverColumn(rows, clock, (row) => row.health)
 
 /**
  * Every player's assists at a demo time, from the server log: a kill message

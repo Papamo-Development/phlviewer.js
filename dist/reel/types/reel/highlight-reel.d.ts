@@ -115,6 +115,7 @@ export declare class HighlightReel {
     private assistRows;
     private assistLookup;
     private armorLookup;
+    private healthLookup;
     private refollow;
     /** Where the observer's HUD drew each player, in canvas pixels, for `playerAt`. */
     private rows;
