@@ -19,7 +19,7 @@ import { SKY_SIDES, buildSky, skyImagePaths } from './sky.ts'
 import { loadKillIcons, type KillIcons } from './kill-icons.ts'
 import { collectAudioCues, mixAudioCues, parseSentences } from './reel-audio.ts'
 import { AmmoEstimator, WEAPON_AMMO, weaponFromModel } from './ammo-estimate.ts'
-import { drawGameHud } from './game-hud.ts'
+import { drawGameHud, ValueClock } from './game-hud.ts'
 import { damageAt, damageSides, likeliestAttacker, type DamageHit } from './damage-direction.ts'
 import { killIconName, teamOfModel } from './effect-rules.ts'
 import { viewPitchFromEntity } from './replay-session.ts'
@@ -28,8 +28,13 @@ import { buildTimeline, countRounds, matchStart, type TimelineData } from './tim
 import { isFirearmEvent } from '../Replay/WeaponPlayback.ts'
 import type { ReplayFrameSample } from './replay-session.ts'
 import { ReelScene, SCOPE_FOV, viewFov } from './reel-scene.ts'
-import { drawHud, drawScope, hasCrosshair } from './reel-hud.ts'
-import { drawAnnouncement, drawRoundMvp, roundMvpLines } from './announcement.ts'
+import { drawChat, drawHud, drawScope, hasCrosshair } from './reel-hud.ts'
+import { CrosshairTracker, restingCrosshair, type ScopeArt } from './crosshair.ts'
+import { loadScopeArt } from './scope-art.ts'
+import { drawAnnouncement } from './announcement.ts'
+import { consoleText, hudMessageFace, loadHudFonts, type ConsoleText, type HudFonts, type TextFace } from './hud-font.ts'
+import { drawHudText, hudScale } from './hud-text.ts'
+import { drawNativeRadar, loadNativeRadar, type NativeRadarSprite } from './native-radar.ts'
 import { ViewSeat } from './view-seat.ts'
 import { drawBlindIndicator } from './blind-indicator.ts'
 import { drawAllyTags } from './ally-tags.ts'
@@ -88,6 +93,11 @@ export type HighlightReelOptions = {
    * file is the natural source.
    */
   viewModels?: Record<string, string>
+  /**
+   * Which hand holds the weapon in the first-person picture: the viewer's own
+   * `cl_righthand`. Right-handed, the game's default, when left out.
+   */
+  rightHanded?: boolean
   /** Wording for clip titles and the timeline; English by default. */
   text?: ReelText
   /** A closing card after the highlights: a logo with the player's name. */
@@ -154,6 +164,16 @@ export class HighlightReel {
   readonly missingMap: string | null
   /** The HUD sprites: kill feed icons, HUD digits and icons, damage arcs. */
   readonly killIcons: KillIcons
+  /** The player's own radar; null when the game files have no radar sprite. */
+  private readonly radarSprite: NativeRadarSprite | null
+  private readonly scopeArt: ScopeArt | null
+  /** Every player's crosshair gap, which follows their shots and movement. */
+  private readonly crosshairs = new CrosshairTracker()
+  /** A recording of CS 1.3 or older, which draws its HUD text in bitmap fonts. */
+  private readonly legacyGame: boolean
+  private readonly messageFace: TextFace
+  /** How the recording's game draws chat and kill feed names; null when its font is missing. */
+  private readonly consoleText: ConsoleText | null
   private readonly assets: ReelAssets
   private roundStarts: ReadonlyMap<number, number>
   private roundLabels: ReadonlyMap<number, number>
@@ -224,6 +244,9 @@ export class HighlightReel {
     missingTextures: string[]
     missingMap: string | null
     killIcons: KillIcons
+    hudFonts: HudFonts
+    radarSprite: NativeRadarSprite | null
+    scopeArt?: ScopeArt | null
     assets: ReelAssets
     roundStarts: ReadonlyMap<number, number>
     roundLabels: ReadonlyMap<number, number>
@@ -247,6 +270,11 @@ export class HighlightReel {
     this.missingTextures = init.missingTextures
     this.missingMap = init.missingMap
     this.killIcons = init.killIcons
+    this.radarSprite = init.radarSprite
+    this.scopeArt = init.scopeArt ?? null
+    this.legacyGame = init.session.netProtocol > 0 && init.session.netProtocol < 47
+    this.messageFace = hudMessageFace(init.hudFonts, this.legacyGame)
+    this.consoleText = consoleText(init.hudFonts, this.legacyGame, 640)
     this.assets = init.assets
     this.roundStarts = init.roundStarts
     this.roundLabels = init.roundLabels
@@ -301,6 +329,7 @@ export class HighlightReel {
     canvas.height = options.height
     const scene = new ReelScene(glCanvas, options.width, options.height, assets, viewModelMap(options.viewModels), session.modelNames)
     scene.legacySequences = session.netProtocol > 0 && session.netProtocol < 47
+    scene.rightHanded = options.rightHanded ?? true
     const missingTextures = bsp ? scene.setMap(bsp, wads) : []
     // CS falls back to the desert sky when a map names none.
     const skyName = String((bsp?.entities[0] as any)?.skyname ?? '').trim() || 'desert'
@@ -323,6 +352,9 @@ export class HighlightReel {
       missingTextures,
       missingMap: bsp ? null : mapPath,
       killIcons: await loadKillIcons((path) => assets.file(path), Object.keys(WEAPON_AMMO)),
+      hudFonts: await loadHudFonts((path) => assets.file(path)),
+      radarSprite: await loadNativeRadar((path) => assets.file(path)),
+      scopeArt: await loadScopeArt((path) => assets.file(path), session.netProtocol > 0 && session.netProtocol < 47),
       roundStarts,
       roundLabels,
       text: options.text ?? englishReelText,
@@ -508,6 +540,18 @@ export class HighlightReel {
     this.scene.allies = shown
   }
 
+  /**
+   * Which hand holds the weapon in the first-person picture, as the game's
+   * `cl_righthand` sets it; the next frame drawn follows it.
+   */
+  get rightHanded(): boolean {
+    return this.scene.rightHanded
+  }
+
+  set rightHanded(right: boolean) {
+    this.scene.rightHanded = right
+  }
+
   /** Sets or replaces the closing card, such as once a community logo has loaded; null removes it. */
   setEndCard(card: EndCard | null): void {
     this.endCardAsked = card
@@ -558,6 +602,7 @@ export class HighlightReel {
 
   private track(sample: ReplayFrameSample): void {
     this.scene.addShots(sample)
+    this.crosshairs.track(sample, (player) => /jump|leap/i.test(this.scene.sequenceLabel(player.entityIndex, Number(player.entity.gaitsequence))))
     for (const shooter of sample.shooters) this.lastShotAt.set(shooter, sample.time)
     const me = sample.players.find((player) => player.entityIndex === this.followed)
     this.planting.update(sample.time, me?.entityIndex ?? null, me?.alive ?? false,
@@ -718,21 +763,50 @@ export class HighlightReel {
     const ownHud = !this.spectator && this.cameraView !== 'free'
     // Through a sniper scope the picture is the lens; those rifles have no crosshair at all.
     const scoped = firstPerson && viewFov(me) <= SCOPE_FOV
-    if (scoped) drawScope(this.context, width, height)
+    if (scoped) drawScope(this.context, width, height, this.scopeArt, weapon)
     this.rows = this.spectator
       ? drawSpectatorHud(this.context, width, height, this.spectatorData(sample, demoTime, roundNumber, eyes), this.killIcons, this.scene.radar())
       : []
+    const hudHealth = exact?.health ?? (me ? (me.alive ? sample.hud.health[eyes] ?? 100 : 0) : null)
+    const hudAmmo = estimated ? { clip: exact?.clip ?? estimated.clip, reserve: exact?.reserve ?? estimated.reserve } : null
+    // The numbers light up when they change, so remember when each last did.
+    const flashes = this.hudFlashes
+    const since = {
+      health: flashes.health.since(hudHealth, demoTime, eyes),
+      armor: flashes.armor.since(exact?.armor ?? null, demoTime, eyes),
+      ammo: flashes.ammo.since(hudAmmo ? hudAmmo.clip : null, demoTime, `${eyes}:${weapon}`),
+      money: flashes.money.since(exact?.money ?? null, demoTime, eyes)
+    }
     if (ownHud) drawGameHud(this.context, width, height, this.killIcons, {
-      health: exact?.health ?? (me ? (me.alive ? sample.hud.health[eyes] ?? 100 : 0) : null),
+      health: hudHealth,
       armor: exact?.armor ?? null,
       helmet: exact?.helmet ?? false,
       money: exact?.money ?? null,
-      ammo: estimated ? { clip: exact?.clip ?? estimated.clip, reserve: exact?.reserve ?? estimated.reserve } : null,
+      ammo: hudAmmo,
+      since,
+      moneyDelta: flashes.money.delta,
       weapon,
       roundTimeLeft: sample.hud.roundTimeLeft,
       bombPlanted: sample.hud.bombPlanted,
-      damage: me?.alive && !standIn ? damageAt(this.damageHits, demoTime) : [0, 0, 0, 0]
+      damage: me?.alive && !standIn ? damageAt(this.damageHits, demoTime) : [0, 0, 0, 0],
+      time: demoTime
     })
+    // The player's radar, top left: teammates only, turned with the view.
+    const myTeam = me ? teamOfModel(me.model) : null
+    if (ownHud && this.radarSprite && me?.alive && myTeam) {
+      const place = (transform: { origin: number[] }) => ({ x: transform.origin[0], y: transform.origin[1], z: transform.origin[2] })
+      const bomb = sample.objects.find((object) => /\/w_(?:backpack|c4)\.mdl$/.test(object.model))
+      drawNativeRadar(this.context, hudScale(height), this.radarSprite, {
+        viewer: place(me.transform),
+        viewYaw: me.transform.angles[1],
+        viewerTeam: myTeam,
+        teammates: sample.players
+          .filter((player) => player.entityIndex !== eyes && teamOfModel(player.model) === myTeam)
+          .map((player) => ({ ...place(player.transform), alive: player.alive, carriesBomb: /p_c4\.mdl$/.test(player.weaponModel ?? '') })),
+        bomb: bomb ? { ...place(bomb.transform), planted: /w_c4\.mdl$/.test(bomb.model) } : null,
+        time: demoTime
+      })
+    }
     if (ownHud && firstPerson && me?.alive && !standIn)
       drawPlantingProgress(this.context, width, height, this.planting.at(demoTime))
     // A flashbang shows as an indicator of how long the blindness lasts, not
@@ -740,12 +814,14 @@ export class HighlightReel {
     const blindness = ownHud && firstPerson && me?.alive ? this.scene.blindness(demoTime) : null
     drawAllyTags(this.context, width, height, this.scene.allyTags(sample, eyes, width, height), this.killIcons)
     if (blindness) drawBlindIndicator(this.context, width, height, blindness, this.scene.whiteout(demoTime))
+    // The server's messages, drawn as the game draws them; the round's MVP in the page's language.
     const mvp = sample.roundMvp
-    if (mvp) drawRoundMvp(this.context, width, height, this.text.roundMvp?.(mvp) ?? roundMvpLines(mvp), mvp.expiresAt - demoTime)
+    for (const text of sample.hudTexts)
+      drawHudText(this.context, width, height, this.messageFace, text, demoTime, mvp && text.channel === mvp.channel ? this.text.roundMvp?.(mvp) : undefined)
     const announcement = sample.announcement
     if (announcement) {
       const words = this.text.announcement?.(announcement.token) ?? announcement.text
-      drawAnnouncement(this.context, width, height, words, announcement.expiresAt - demoTime)
+      drawAnnouncement(this.context, width, height, words, announcement.expiresAt - demoTime, this.legacyGame ? this.consoleText : null)
     }
     drawHud(this.context, width, height, sample, {
       clip,
@@ -753,10 +829,13 @@ export class HighlightReel {
       playerName: standIn && me?.name ? me.name : this.playerName,
       index: index + 1,
       total: this.clips.length
-    }, this.watermark, this.killIcons, this.labels && !this.spectator, firstPerson && !scoped && hasCrosshair(weapon))
+    }, this.watermark, this.killIcons, this.labels && !this.spectator, firstPerson && !scoped && hasCrosshair(weapon), this.consoleText,
+      this.crosshairs.look(eyes) ?? restingCrosshair(weapon))
+    if (ownHud && this.consoleText) drawChat(this.context, height, sample.chatMessages, this.consoleText)
   }
 
   private lastDrawn: { sample: ReplayFrameSample; eyes: number } | null = null
+  private readonly hudFlashes = { health: new ValueClock(), armor: new ValueClock(), ammo: new ValueClock(), money: new ValueClock() }
 
   /**
    * The moment on screen through the player's eyes, without any HUD: a picture

@@ -30,6 +30,30 @@ export type ChatMessage = {
   expiresAt: number
 }
 
+/**
+ * A server message drawn on the HUD (TE_TEXTMESSAGE, the `hudmessage` of
+ * server plugins), with everything the game needs to draw it.
+ */
+export type HudText = {
+  channel: number
+  text: string
+  startedAt: number
+  expiresAt: number
+  /** Place on the screen from 0 to 1; -1 is centred, other negatives count from the far edge. */
+  x: number
+  y: number
+  /** 0 fades in and out, 1 also flickers, 2 writes the text out letter by letter. */
+  effect: number
+  color: [number, number, number]
+  /** The flicker's colour, or the colour of the letter being written. */
+  effectColor: [number, number, number]
+  /** Seconds; with effect 2 the fade-in is per letter. */
+  fadeIn: number
+  hold: number
+  fadeOut: number
+  effectTime: number
+}
+
 export type HudMessage = {
   /** The game's own name for the message, such as `#CTs_Win`, or plain text. */
   token: string
@@ -185,7 +209,7 @@ export class ReplayState {
   chatMessages: ChatMessage[]
   hudMessages: HudMessage[]
   /** The server's text on the HUD (TE_TEXTMESSAGE) by channel; a new one replaces the last. */
-  hudTexts: Record<number, { text: string; expiresAt: number }>
+  hudTexts: Record<number, HudText>
   brokenBrushPositions: number[][]
   effects: WorldEffect[]
   lastRoundTime: number | null
@@ -497,13 +521,33 @@ export class ReplayState {
             this.decals.push(JSON.parse(JSON.stringify(message.data)))
           }
           if (message.type === SVC.TEMPENTITY && message.data.type === 29) {
-            // Times are sent as 8.8 fixed point seconds.
-            const seconds = (Number(message.data.fadeInTime) + Number(message.data.holdTime) + Number(message.data.fadeOutTime)) / 256
-            if (Number.isFinite(seconds)) {
-              this.hudTexts[Number(message.data.channel) || 0] = {
-                text: decodeUtf8Bytes(String(message.data.message ?? '')),
-                expiresAt: frame.time + seconds
-              }
+            // Times are sent as 8.8 fixed point seconds, positions as 3.13.
+            const seconds = (value: unknown) => Math.max(0, Number(value) || 0) / 256
+            const text = decodeUtf8Bytes(String(message.data.message ?? ''))
+            const effect = Number(message.data.effect) || 0
+            const fadeIn = seconds(message.data.fadeInTime)
+            const hold = seconds(message.data.holdTime)
+            const fadeOut = seconds(message.data.fadeOutTime)
+            const channel = Number(message.data.channel) || 0
+            const rgb = (color: unknown): [number, number, number] => {
+              const [r = 0, g = 0, b = 0] = Array.isArray(color) ? color.map(Number) : []
+              return [r, g, b]
+            }
+            this.hudTexts[channel] = {
+              channel,
+              text,
+              startedAt: frame.time,
+              // The scan-out effect fades in one letter at a time.
+              expiresAt: frame.time + (effect === 2 ? fadeIn * [...text].length : fadeIn) + hold + fadeOut,
+              x: Number(message.data.x) / 8192,
+              y: Number(message.data.y) / 8192,
+              effect,
+              color: rgb(message.data.textColor),
+              effectColor: rgb(message.data.effectColor),
+              fadeIn,
+              hold,
+              fadeOut,
+              effectTime: seconds(message.data.effectTime)
             }
           }
           // TE_EXPLOSION (3) is additive unless flag 2 (TE_EXPLFLAG_NOADDITIVE); TE_SMOKE (5) is not.

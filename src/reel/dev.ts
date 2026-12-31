@@ -1,5 +1,5 @@
 // Development page for the highlight reel; not part of the library build.
-import { HighlightReel, ReelPlayer, httpGameFiles, type ReelPlayerState } from './index.ts'
+import { HighlightReel, ReelPlayer, findReelPlayer, httpGameFiles, type ReelPlayerState } from './index.ts'
 import { TimelineView } from './timeline-view.ts'
 
 declare const REEL_GAME_ROOTS: string[]
@@ -88,7 +88,11 @@ const load = async () => {
   // ?demo=<absolute path> loads a demo from disk through the dev server, for
   // demos larger than a file input is convenient for. The folder must be in
   // REEL_DEMO_DIRS.
-  const demoPath = new URLSearchParams(location.search).get('demo')
+  // For scripted use: ?roots=<url>,<url> replaces REEL_GAME_ROOTS,
+  // ?size=<width>x<height> the shape picked above, and ?player=<roster index,
+  // name or reference> the player followed.
+  const params = new URLSearchParams(location.search)
+  const demoPath = params.get('demo')
   const file = element<HTMLInputElement>('demo').files?.[0]
   if (!file && !demoPath) return
   player_?.dispose()
@@ -97,7 +101,7 @@ const load = async () => {
   reel = null
   playButton.disabled = exportButton.disabled = highlightsButton.disabled = true
   status.textContent = 'Parsing demo and loading map…'
-  const [width, height] = element<HTMLSelectElement>('shape').value.split('x').map(Number)
+  const [width, height] = (params.get('size') ?? element<HTMLSelectElement>('shape').value).split('x').map(Number)
   try {
     const started = performance.now()
     reel = await HighlightReel.create({
@@ -107,7 +111,13 @@ const load = async () => {
             if (!response.ok) throw new Error(`Demo request failed: ${response.status}`)
             return response.arrayBuffer()
           }),
-      files: httpGameFiles(REEL_GAME_ROOTS),
+      files: httpGameFiles(params.get('roots')?.split(',').filter(Boolean) ?? REEL_GAME_ROOTS),
+      pickPlayer: (roster) => {
+        const wanted = params.get('player')
+        if (!wanted) return null
+        const listed = /^\d+$/.test(wanted) ? roster[Number(wanted)] : roster.find((entry) => entry.ref === wanted)
+        return listed?.ref ?? findReelPlayer(roster, [wanted])
+      },
       width,
       height,
       viewModels: JSON.parse(element<HTMLInputElement>('viewmodels').value.trim() || '{}')

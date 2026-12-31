@@ -227,16 +227,18 @@ export const readTempEntity = (reader: TempEntityBinaryReader): TempEntity => {
       data.flags = reader.ub()
       break
     case TempEntityType.TextMessage:
-      data.channel = reader.b()
+      data.channel = reader.ub()
       data.x = reader.s()
       data.y = reader.s()
-      data.effect = reader.b()
+      data.effect = reader.ub()
       data.textColor = [reader.ub(), reader.ub(), reader.ub(), reader.ub()]
       data.effectColor = [reader.ub(), reader.ub(), reader.ub(), reader.ub()]
-      data.fadeInTime = reader.s()
-      data.fadeOutTime = reader.s()
-      data.holdTime = reader.s()
-      if (data.effect) data.effectTime = reader.s()
+      // The times are unsigned: a long hold is not a negative one.
+      data.fadeInTime = reader.us()
+      data.fadeOutTime = reader.us()
+      data.holdTime = reader.us()
+      // Only the scan-out effect sends its extra time.
+      if (data.effect === 2) data.effectTime = reader.us()
       data.message = reader.str()
       break
     case TempEntityType.BloodStream:

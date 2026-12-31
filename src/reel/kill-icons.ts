@@ -27,7 +27,7 @@ const createCanvas = (width: number, height: number): IconCanvas => {
  * sheets are additive, so black is transparent.
  */
 /** HUD pieces used besides the death notice icons. */
-const HUD_PIECES = /^(?:d_.+|number_\d|cross|suit_full|suit_empty|suithelmet_full|dollar|stopwatch|divider|c4|minus|plus)$/
+const HUD_PIECES = /^(?:d_.+|number_\d|cross|suit_full|suit_empty|suithelmet_full|suithelmet_empty|dollar|stopwatch|divider|c4|minus|plus)$/
 
 /**
  * Loads the HUD sprites the reel draws, tinted in the HUD colour: death

@@ -1,4 +1,9 @@
+import type { ConsoleText } from './hud-font.ts'
+import { hudScale } from './hud-text.ts'
 import type { HudContext } from './reel-hud.ts'
+
+/** The engine's default text colour (`con_color`). */
+const CONSOLE_COLOR = [255, 160, 0] as const
 
 /** Seconds a message takes to fade away at its end. */
 const ANNOUNCEMENT_FADE = 0.4
@@ -31,8 +36,30 @@ const drawLines = (
  * own font (Verdana with a drop shadow, "EngineFont" in TrackerScheme.res) in
  * the default `con_color`, 35 % down the screen.
  */
-export const drawAnnouncement = (context: HudContext, width: number, height: number, text: string, secondsLeft: number): void => {
+export const drawAnnouncement = (
+  context: HudContext,
+  width: number,
+  height: number,
+  text: string,
+  secondsLeft: number,
+  /** The console text of a game that prints the message itself in its console font (CS 1.3 and older). */
+  consoleText: ConsoleText | null = null
+): void => {
   if (!text || secondsLeft <= 0) return
+  if (consoleText) {
+    // The engine's centre print: each line centred, in the console font and
+    // colour, from 35 % down the screen; it goes at once, without a fade.
+    const scale = hudScale(height)
+    const screenWidth = Math.round(width / scale)
+    const lines = text.split('\n')
+    let y = lines.length <= 4 ? Math.trunc((height / scale) * 0.35) : 48
+    for (const line of lines) {
+      const x = Math.trunc((screenWidth - consoleText.face.width(line)) / 2)
+      consoleText.face.draw(context, line, x * scale, y * scale, { color: CONSOLE_COLOR, scale, blend: consoleText.blend })
+      y += consoleText.face.height
+    }
+    return
+  }
   const unit = Math.min(width, height) / 720
   drawLines(context, width, height * 0.35, [text], {
     font: `600 ${18 * unit}px Verdana, "DejaVu Sans", sans-serif`,
@@ -66,19 +93,3 @@ export const roundMvpLines = (mvp: RoundMvp): string[] => [
   `MVP: ${mvp.player}`,
   `${mvp.award} (${mvp.value})`
 ]
-
-/**
- * The round's MVP where the server puts it, 23 % down the screen, in its
- * colour and the font the game uses for server messages ("Legacy_CreditsFont").
- */
-export const drawRoundMvp = (context: HudContext, width: number, height: number, lines: string[], secondsLeft: number): void => {
-  if (secondsLeft <= 0) return
-  const unit = Math.min(width, height) / 720
-  drawLines(context, width, height * 0.23, lines, {
-    font: `700 ${22 * unit}px "Trebuchet MS", "Fira Sans", sans-serif`,
-    color: 'rgb(255, 190, 70)',
-    lineHeight: 26 * unit,
-    shadow: Math.max(1, unit),
-    alpha: secondsLeft / ANNOUNCEMENT_FADE
-  })
-}

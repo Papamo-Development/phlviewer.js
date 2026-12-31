@@ -59,6 +59,8 @@ export class MuzzleFlashes {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       transparent: true,
+      // The first-person picture is mirrored for a right-handed player, which turns the sprite's face away.
+      side: THREE.DoubleSide,
       // The engine rolls each flash randomly; a fixed sequence keeps reels repeatable.
       rotation: ((seed * 137) % 360) * (Math.PI / 180)
     })

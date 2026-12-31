@@ -3,7 +3,7 @@ import { Reader } from '../Reader.ts'
 import { Replay, ReplayStream } from '../Replay/Replay.ts'
 import { ReplayFrameCursor } from '../Replay/ReplayFrameCursor.ts'
 import { ReplayEntitySampler } from '../Replay/ReplayEntitySampler.ts'
-import type { ReplayState, WorldEffect } from '../Replay/ReplayState.ts'
+import type { HudText, ReplayState, WorldEffect } from '../Replay/ReplayState.ts'
 import type { EntityTransform } from '../Replay/EntityTransform.ts'
 import type { ExtractedMatchEvents } from '../Replay/MatchEvents.ts'
 import { resolveWeaponEventEntityIndex } from '../Replay/WeaponEffects.ts'
@@ -113,10 +113,14 @@ export type ReplayFrameSample = {
   /** Knife animations inferred from the server's recorded attack sounds. */
   knifeAttacks: KnifeAttack[]
   deathNotices: ReplayState['deathNotices']
+  /** Chat lines still on the screen, oldest first. */
+  chatMessages: ReplayState['chatMessages']
   /** The game's message in the middle of the screen, such as "Terrorists Win!"; null when there is none. */
   announcement: ReplayState['hudMessages'][number] | null
+  /** The server's messages on the HUD at this time, one per channel. */
+  hudTexts: HudText[]
   /** The round's winner and MVP while the server's message is up. */
-  roundMvp: (RoundMvp & { expiresAt: number }) | null
+  roundMvp: (RoundMvp & { expiresAt: number; channel: number }) | null
   hud: {
     /** Health by player index; players with no message yet are missing. */
     health: Record<number, number>
@@ -128,9 +132,9 @@ export type ReplayFrameSample = {
 }
 
 const roundMvpAt = (texts: ReplayState['hudTexts'], time: number): ReplayFrameSample['roundMvp'] => {
-  for (const { text, expiresAt } of Object.values(texts)) {
+  for (const { text, expiresAt, channel } of Object.values(texts)) {
     const mvp = expiresAt > time ? parseRoundMvp(text) : null
-    if (mvp) return { ...mvp, expiresAt }
+    if (mvp) return { ...mvp, expiresAt, channel }
   }
   return null
 }
@@ -483,6 +487,8 @@ export class ReplaySession {
       shots,
       knifeAttacks: this.knifeAttacks.take(time),
       deathNotices: state.deathNotices.filter((notice) => notice.expiresAt >= time),
+      chatMessages: state.chatMessages.filter((message) => message.expiresAt >= time),
+      hudTexts: Object.values(state.hudTexts).filter((text) => text.startedAt <= time && text.expiresAt >= time),
       roundMvp: roundMvpAt(state.hudTexts, time),
       announcement: state.hudMessages.find((message) => message.expiresAt > time) ?? null,
       hud: {

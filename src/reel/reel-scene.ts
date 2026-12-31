@@ -179,6 +179,7 @@ export class ReelScene {
     this.skyCamera = new THREE.PerspectiveCamera(VERTICAL_FOV, width / height, 0.1, 100)
     this.viewCamera.up.set(0, 0, 1)
     this.viewCamera.lookAt(1, 0, 0)
+    this.projectViewModel()
   }
 
   resize(width: number, height: number): void {
@@ -186,7 +187,32 @@ export class ReelScene {
     this.camera.aspect = this.viewCamera.aspect = this.skyCamera.aspect = width / height
     this.camera.updateProjectionMatrix()
     this.skyCamera.updateProjectionMatrix()
+    this.projectViewModel()
+  }
+
+  /**
+   * Which hand holds the weapon in the first-person picture. The game's view
+   * models are built left-handed, and the game mirrors them for a right-handed
+   * player (`cl_righthand 1`, its default); so does this.
+   */
+  get rightHanded(): boolean {
+    return this.viewRightHanded
+  }
+
+  set rightHanded(right: boolean) {
+    this.viewRightHanded = right
+    this.projectViewModel()
+  }
+
+  private viewRightHanded = true
+
+  /** The view model's projection, flipped left to right for a right-handed player. */
+  private projectViewModel(): void {
     this.viewCamera.updateProjectionMatrix()
+    if (this.viewRightHanded) {
+      this.viewCamera.projectionMatrix.elements[0] *= -1
+      this.viewCamera.projectionMatrixInverse.copy(this.viewCamera.projectionMatrix).invert()
+    }
   }
 
   /** True for a demo recorded before CS 1.6, whose player sequences are numbered without the shield ones. */

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { MatchEventExtractor } from '../src/Replay/MatchEvents.ts'
 import { hasText, localizeText } from '../src/Replay/TextMessages.ts'
-import { drawAnnouncement, drawRoundMvp, parseRoundMvp, roundMvpLines } from '../src/reel/announcement.ts'
+import { drawAnnouncement, parseRoundMvp, roundMvpLines } from '../src/reel/announcement.ts'
 import { toHighlightInput } from '../src/reel/replay-events.ts'
 import { countRounds, matchStart } from '../src/reel/timeline-data.ts'
 
@@ -84,11 +84,7 @@ test('messages are centred where the game puts them and fade at their end', () =
   drawAnnouncement(context, 1280, 720, 'Terrorists Win!', 2)
   drawAnnouncement(context, 1280, 720, 'Terrorists Win!', 0.2)
   drawAnnouncement(context, 1280, 720, 'Terrorists Win!', 0)
-  drawRoundMvp(context, 1280, 720, ['CT win', 'MVP: xylo'], 1)
-  assert.deepEqual(drawn, [
-    ['Terrorists Win!', 640, 252, 1], ['Terrorists Win!', 640, 252, 0.5],
-    ['CT win', 640, 166, 1], ['MVP: xylo', 640, 192, 1]
-  ])
+  assert.deepEqual(drawn, [['Terrorists Win!', 640, 252, 1], ['Terrorists Win!', 640, 252, 0.5]])
 })
 
 test('the MVP is read from the server message, and other HUD text is left alone', () => {
