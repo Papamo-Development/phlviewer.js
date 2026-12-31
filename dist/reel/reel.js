@@ -4559,7 +4559,7 @@ var Ur = 2e5, Wr = (e) => {
 	let t = [];
 	for (let n of e.split(/\r?\n/)) {
 		if (t.length >= Ur) break;
-		let [e, r, i, a, o, s] = n.split("	").map(Number);
+		let [e, r, i, a, o, s, c] = n.split("	").map(Number);
 		[
 			e,
 			r,
@@ -4572,7 +4572,8 @@ var Ur = 2e5, Wr = (e) => {
 			money: Math.round(i),
 			armor: Math.round(a),
 			helmet: o === 1,
-			assists: Number.isInteger(s) && s >= 0 ? s : null
+			assists: Number.isInteger(s) && s >= 0 ? s : null,
+			health: Number.isInteger(c) && c >= 0 ? c : null
 		}));
 	}
 	return t;
@@ -4601,11 +4602,12 @@ var Ur = 2e5, Wr = (e) => {
 			r[i].demoTime <= e ? t = i : n = i;
 		}
 		if (t < 0) return null;
-		let { money: i, armor: a, helmet: o } = r[t].row;
+		let { money: i, armor: a, helmet: o, health: s } = r[t].row;
 		return {
 			money: i,
 			armor: a,
-			helmet: o && a > 0
+			helmet: o && a > 0,
+			...s === null ? {} : { health: s }
 		};
 	} : null;
 }, qr = (e, t) => {

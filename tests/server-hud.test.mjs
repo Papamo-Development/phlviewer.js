@@ -17,8 +17,8 @@ test('server times map onto the demo even as the clocks drift', () => {
 test('the log skips lines that do not parse', () => {
   const rows = parseServerHudLog('62\t3\t800\t0\t0\nnot a row\n64\t3\t150\t100\t1\r\n65\t40\t1\t1\t0\n')
   assert.deepEqual(rows, [
-    { time: 62, slot: 3, money: 800, armor: 0, helmet: false, assists: null },
-    { time: 64, slot: 3, money: 150, armor: 100, helmet: true, assists: null }
+    { time: 62, slot: 3, money: 800, armor: 0, helmet: false, assists: null, health: null },
+    { time: 64, slot: 3, money: 150, armor: 100, helmet: true, assists: null, health: null }
   ])
 })
 
@@ -59,4 +59,13 @@ test('observer armor follows each slot through damage and backward seeks without
   assert.equal(at(6).has(9), false)
   assert.equal(serverArmor([], clock), null)
   assert.equal(serverArmor(rows, []), null)
+})
+
+test('health comes from the seventh column and is absent in older logs', () => {
+  const rows = parseServerHudLog('10.000\t3\t800\t100\t1\t0\t100\n12.000\t3\t800\t61\t1\t0\t47\n')
+  assert.deepEqual(rows.map((row) => row.health), [100, 47])
+  const clock = [{ demoTime: 0, serverTime: 0, mapIndex: 0 }, { demoTime: 100, serverTime: 100, mapIndex: 0 }]
+  assert.equal(serverHudOverrides(rows, clock, 3)(12.5).health, 47)
+  const older = parseServerHudLog('10.000\t3\t800\t100\t1\t0\n')
+  assert.equal('health' in serverHudOverrides(older, clock, 3)(11), false)
 })

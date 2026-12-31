@@ -15,22 +15,27 @@ export type ServerHudRow = {
   helmet: boolean
   /** Assists so far in the match; null in logs written before the server recorded them. */
   assists: number | null
+  /**
+   * Health, for a game whose recording does not carry it (CS 1.3); null in
+   * logs written before the server recorded it.
+   */
+  health: number | null
 }
 
 const MAX_ROWS = 200_000
 
 /**
  * Reads the log: one row per line, tab-separated
- * `time slot money armor helmet [assists]`. Lines that do not parse are skipped.
+ * `time slot money armor helmet [assists [health]]`. Lines that do not parse are skipped.
  */
 export const parseServerHudLog = (text: string): ServerHudRow[] => {
   const rows: ServerHudRow[] = []
   for (const line of text.split(/\r?\n/)) {
     if (rows.length >= MAX_ROWS) break
-    const [time, slot, money, armor, helmet, assists] = line.split('\t').map(Number)
+    const [time, slot, money, armor, helmet, assists, health] = line.split('\t').map(Number)
     if (![time, slot, money, armor, helmet].every(Number.isFinite)) continue
     if (slot < 1 || slot > 32 || money < 0 || armor < 0) continue
-    rows.push({ time, slot, money: Math.round(money), armor: Math.round(armor), helmet: helmet === 1, assists: Number.isInteger(assists) && assists >= 0 ? assists : null })
+    rows.push({ time, slot, money: Math.round(money), armor: Math.round(armor), helmet: helmet === 1, assists: Number.isInteger(assists) && assists >= 0 ? assists : null, health: Number.isInteger(health) && health >= 0 ? health : null })
   }
   return rows
 }
@@ -86,8 +91,8 @@ export const serverHudOverrides = (
       else high = middle
     }
     if (low < 0) return null
-    const { money, armor, helmet } = placed[low].row
-    return { money, armor, helmet: helmet && armor > 0 }
+    const { money, armor, helmet, health } = placed[low].row
+    return { money, armor, helmet: helmet && armor > 0, ...(health === null ? {} : { health }) }
   }
 }
 

@@ -14,10 +14,15 @@ export type ServerHudRow = {
     helmet: boolean;
     /** Assists so far in the match; null in logs written before the server recorded them. */
     assists: number | null;
+    /**
+     * Health, for a game whose recording does not carry it (CS 1.3); null in
+     * logs written before the server recorded it.
+     */
+    health: number | null;
 };
 /**
  * Reads the log: one row per line, tab-separated
- * `time slot money armor helmet [assists]`. Lines that do not parse are skipped.
+ * `time slot money armor helmet [assists [health]]`. Lines that do not parse are skipped.
  */
 export declare const parseServerHudLog: (text: string) => ServerHudRow[];
 /**
