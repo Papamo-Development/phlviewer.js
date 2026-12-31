@@ -18,7 +18,7 @@ import { mapWadNames, parseMap } from './world.ts'
 import { SKY_SIDES, buildSky, skyImagePaths } from './sky.ts'
 import { loadKillIcons, type KillIcons } from './kill-icons.ts'
 import { collectAudioCues, mixAudioCues, parseSentences } from './reel-audio.ts'
-import { AmmoEstimator, WEAPON_AMMO, weaponFromModel } from './ammo-estimate.ts'
+import { AmmoEstimator, WEAPON_AMMO, carriedCount, weaponFromModel } from './ammo-estimate.ts'
 import { drawGameHud, ValueClock } from './game-hud.ts'
 import { damageAt, damageSides, likeliestAttacker, type DamageHit } from './damage-direction.ts'
 import { killIconName, teamOfModel } from './effect-rules.ts'
@@ -768,7 +768,9 @@ export class HighlightReel {
       ? drawSpectatorHud(this.context, width, height, this.spectatorData(sample, demoTime, roundNumber, eyes), this.killIcons, this.scene.radar())
       : []
     const hudHealth = exact?.health ?? (me ? (me.alive ? sample.hud.health[eyes] ?? 100 : 0) : null)
-    const hudAmmo = estimated ? { clip: exact?.clip ?? estimated.clip, reserve: exact?.reserve ?? estimated.reserve } : null
+    const hudAmmo = estimated
+      ? { clip: exact?.clip ?? estimated.clip, reserve: exact?.reserve ?? estimated.reserve }
+      : standIn ? null : carriedCount(weapon)
     // The numbers light up when they change, so remember when each last did.
     const flashes = this.hudFlashes
     const since = {

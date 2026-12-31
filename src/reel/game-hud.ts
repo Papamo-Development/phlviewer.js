@@ -235,12 +235,18 @@ export const drawGameHud = (
     // A shot or a reload lights the ammo up: 200 of 255, dimming by 20 a second to the resting 100.
     const since = data.since?.ammo
     const alpha = since === undefined ? MIN_ALPHA : Math.trunc(Math.max(100, 200 - FLASH_RATE * since)) / 255
-    let x = screenWidth - 8 * fontWidth - iconWidth
-    x = number3(data.ammo.clip, x, baseline, HUD_COLOR, alpha)
-    const barWidth = Math.trunc(fontWidth / 10)
-    x += Math.trunc(fontWidth / 2)
-    fill(x, baseline, barWidth, fontHeight, HUD_COLOR, alpha)
-    x += barWidth + Math.trunc(fontWidth / 2)
+    let x: number
+    if (data.ammo.clip < 0) {
+      // A weapon with no magazine (a grenade, the bomb): only how many are carried.
+      x = screenWidth - 4 * fontWidth - iconWidth
+    } else {
+      x = screenWidth - 8 * fontWidth - iconWidth
+      x = number3(data.ammo.clip, x, baseline, HUD_COLOR, alpha)
+      const barWidth = Math.trunc(fontWidth / 10)
+      x += Math.trunc(fontWidth / 2)
+      fill(x, baseline, barWidth, fontHeight, HUD_COLOR, alpha)
+      x += barWidth + Math.trunc(fontWidth / 2)
+    }
     x = number3(data.ammo.reserve, x, baseline, HUD_COLOR, alpha)
     draw(iconName, x, baseline - Math.trunc((icon?.height ?? 0) / 8), HUD_COLOR, alpha)
   }

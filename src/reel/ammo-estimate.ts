@@ -23,7 +23,16 @@ export const weaponFromModel = (model: string | null | undefined): string | null
   return name === 'mp5' ? 'mp5navy' : name
 }
 
+/** A clip below zero is a weapon with no magazine: only `reserve`, how many are carried, shows. */
 export type AmmoCount = { clip: number; reserve: number }
+
+/**
+ * Weapons counted by how many are carried. The recording does not say how
+ * many, so one is shown while it is in the hand (a second flashbang is not known).
+ */
+const CARRIED = new Set(['hegrenade', 'flashbang', 'smokegrenade', 'c4'])
+export const carriedCount = (weapon: string | null): AmmoCount | null =>
+  weapon && CARRIED.has(weapon) ? { clip: -1, reserve: 1 } : null
 
 export class AmmoEstimator {
   private readonly weapons = new Map<string, AmmoCount>()
